@@ -1,3 +1,4 @@
+--1
 cloneref = cloneref or function(...) return ... end;
 cloenfunction = cloenfunction or function(...) return ... end;
 hookfunction = hookfunction or function(a,b) return a end;
@@ -13,15 +14,17 @@ export type Services = {
 
 local NeverZen = {};
 
--- library defaults: the nevermore plate, the rain and the load cue are all on
+-- library defaults: the nevermore plate (wide) and the load cue are on, no rain
 NeverZen.Defaults = {
 	Art = true,
 	ArtTransparency = 0.82,
 	ArtScale = 1,
-	Rain = true,
-	RainCount = 18000,
-	RainSpeed = 1,
-	RainAngle = 11,
+	ArtFitFull = true,      -- art is sized to fill the window WIDTH
+	ArtWide = 1.25,         -- window gets wider than config.Scale, so the plate breathes
+	ArtShimmer = true,      -- band of light sweeping down the plate
+	ArtParallax = 8,        -- px the plate drifts with the mouse
+	ArtPeriod = 9,          -- seconds per shimmer sweep
+	ArtBand = 0.45,         -- how tall the band of light is
 	Sound = true,
 	SoundVolume = 0.5,
 };
@@ -2026,6 +2029,59 @@ function UI.skeleton(parent, opts)
 	end }
 end
 
+-- a hairline with a typewriter index in it: "02 / settings" with no images
+function UI.indexDivider(parent, index, text, opts)
+	opts = opts or {};
+	local Row = UI.new("Frame", {
+		Name = "IndexDivider",
+		Parent = parent,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 0, 14),
+		ZIndex = opts.ZIndex or 15,
+	});
+
+	local Index = UI.text({
+		Parent = Row,
+		Position = UDim2.new(0, 0, 0.5, 0),
+		AnchorPoint = Vector2.new(0, 0.5),
+		Size = UDim2.fromOffset(20, 12),
+		Text = string.format("%02d", index or 1),
+		Color = NeverZen.Palette.TextMuted,
+		Size_ = 9,
+		Weight = NeverZen.FontWeight.Medium,
+	});
+	Index.TextSize = 9;
+
+	UI.new("Frame", {
+		Name = "Line",
+		Parent = Row,
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 26, 0.5, 0),
+		Size = UDim2.new(1, -26, 0, 1),
+		BackgroundColor3 = NeverZen.Palette.Line,
+		BackgroundTransparency = 0.92,
+		BorderSizePixel = 0,
+		ZIndex = opts.ZIndex or 15,
+	});
+
+	if text and #tostring(text) > 0 then
+		local Label = UI.text({
+			Parent = Row,
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.new(0, 32, 0.5, 0),
+			Size = UDim2.new(1, -32, 0, 12),
+			Text = string.upper(tostring(text)),
+			Color = NeverZen.Palette.TextMuted,
+			Size_ = 8.5,
+			Weight = NeverZen.FontWeight.SemiBold,
+		});
+		Label.TextSize = 8.5;
+	end
+
+	return Row;
+end;
+
 function UI.shine(button)
 	if not button then return nil end
 	local sheen = UI.new("Frame", {
@@ -2096,117 +2152,107 @@ local function wrap01(v)
 end
 
 local ASCII_BACKGROUND = [[
-
                                                                                                                         
-
                                                                                                                         
-
                                                                                                                         
-
                                                     .::---===---:..                                 .:..                
-
                                               .-*#%@@@@@@@@@@@@@@@@%#+-.                          :%@@@@%+-.            
-
         -*#%%%%%#+:                       .-*%@@@@@@@@@@@@@@@@@@@@@@@@@@%*-                      =@@@@@@@@@@#=.         
-
       .%@@@@@@@@@@@+                    :*@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@*:                  =@@@@@@@@@@@@@@#.       
-
       *@@@@@@@@@@@@@#.                -#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@*:             :+%@@@@@@@@@@@@@@@@@:      
-
      .@@@@@@@@@@@@@@@@*-.           :#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@+        .-*%@@@@@@@@@@@@@@@@@@@@#      
-
      #@@@@@@@@@@@@@@@@@@@%+-.      =@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@%:   .=#@@@@@@@@@@@@@@@@@@@@@@@@#      
-
     :@@@@@@@@@@@@@@@@@@@@@@@@#+:  =@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@+=#@@@@@@@@@@@@@@@@@@@@@@@@@@#.      
-
      +@@@@@@@@@@@@@@@@@@@@@@@@@@@%@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@#-        
-
       :+%@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@#*+==-::.          
-
           .::::=#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@%+-                    
-
                   :=*%@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@#=:                       
-
                       .-+#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@%+-.                          
-
                            :=*%@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@*-.                              
-
                                *@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@#                                  
-
                                -@@@@@@@@@@@@@@@%%%%@@@@@@@@@@@@@@@@@%%@@@@@@@@@@@@@@@.                                  
-
                                .@@@@@@@@@@@@*:     .-%@@@@@@@@@@%-.    :+@@@@@@@@@@@+                                   
-
                                 %@@@@@@@@@@+          %@@@@@@@@#         :@@@@@@@@@@.                                   
-
                                 :@@@@@@@@@@+          *@@@@@@@@=          %@@@@@@@@#                                    
-
                                  *@@@@@@@@@@=.      .+@@@@@@@@@@-        +@@@@@@@@@=                                    
-
                                  :@@@@@@@@@@@@%#**#%@@@@@@@@@@@@@%*=--=+%@@@@@@@@@@:                                    
-
                                   %@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@                                     
-
                                  :%@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@+                                     
-
                               :+%@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@+.                                    
-
                            -*%@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@%+:                                 
-
                        .-*@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@#=.                             
-
                     .=#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@%+:                          
-
                  :+%@@@@@@@@@@@@@@@@%@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@%+:                       
-
        .:---=+*#@@@@@@@@@@@@@@@@@%+: .%@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@%@@@@@@@@@@@@@@@@@@%*-.                   
-
    -*%@@@@@@@@@@@@@@@@@@@@@@@@%+:     .@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@+ .-*@@@@@@@@@@@@@@@@@@@%*+-:              
-
  :%@@@@@@@@@@@@@@@@@@@@@@@@@*-         :@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@*     .=#@@@@@@@@@@@@@@@@@@@@@@%#*+=:       
-
 :@@@@@@@@@@@@@@@@@@@@@@@@*-             .#@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@*         :+%@@@@@@@@@@@@@@@@@@@@@@@@@*.     
-
 #@@@@@@@@@@@@@@@@@@@@@#=.                 -%@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@=             :+%@@@@@@@@@@@@@@@@@@@@@@@@=    
-
 -@@@@@@@@@@@@@@@@@@@*:                      +@@@@@@@@@@@@@@@@@@@@@@@@@@@*.                 -#@@@@@@@@@@@@@@@@@@@@@@@:   
-
  =@@@@@@@@@@@@@@@%=.                         .=#@@@@@@@@@@@@@@@@@@@@@%+.                     :*@@@@@@@@@@@@@@@@@@@@@+   
-
   .*@@@@@@@@@@@#-                               .-*#@@@@@@@@@@@@@%#+-                          :%@@@@@@@@@@@@@@@@@@@:   
-
     :#@@@@@@@#:                                      .:-====--::.                                +@@@@@@@@@@@@@@@@%:    
-
       :=*#*+:                                                                                     -*%@@@@@@@@@@@%+      
-
                                                                                                      .:=*#%@%%*-        
-
                                                                                                                         
-
                                                                                                                         
-
                                                                                                                         
-
                                                                                                                         
-
                                                                                                                         
-
                                                                                                                         
-
 ]]
 
 NeverZen.AsciiBackground = ASCII_BACKGROUND;
 
+-- the raw plate carries blank rows top and bottom; trim them once so the art
+-- can be sized to the window instead of floating in empty space.
+local function trimAsciiArt(text)
+	local lines = {};
+	for line in string.gmatch(text .. "\n", "([^\r\n]*)\r?\n") do
+		lines[#lines + 1] = line;
+	end
+
+	local first, last = 1, #lines;
+	while first <= #lines and string.match(lines[first], "^%s*$") do first += 1 end
+	while last >= first and string.match(lines[last], "^%s*$") do last -= 1 end
+	if last < first then return "", 0, 0 end
+
+	-- drop the shared left margin so the art is centred by the label, not by spaces
+	local indent = nil;
+	for i = first, last do
+		local lead = string.match(lines[i], "^(%s*)");
+		local len = #lead;
+		if string.match(lines[i], "%S") then
+			if indent == nil or len < indent then indent = len end
+		end
+	end
+	indent = indent or 0;
+
+	local trimmed = {};
+	local cols = 0;
+	for i = first, last do
+		local line = string.sub(lines[i], indent + 1);
+		line = string.gsub(line, "%s+$", "");
+		cols = math.max(cols, #line);
+		trimmed[#trimmed + 1] = line;
+	end
+	return table.concat(trimmed, "\n"), #trimmed, cols;
+end
+
+local ASCII_TRIMMED, ASCII_ROWS, ASCII_COLS = trimAsciiArt(ASCII_BACKGROUND);
+NeverZen.AsciiArt = ASCII_TRIMMED;
+NeverZen.AsciiRows = ASCII_ROWS;
+NeverZen.AsciiCols = ASCII_COLS;
+
 NeverZen.ParticleFields = {};
 NeverZen.ParticlesEnabled = true;
-NeverZen.RainFields = {};
+NeverZen.ArtFields = {};
 NeverZen.ArtEnabled = true;
-NeverZen.RainEnabled = true;
 NeverZen.LoadSoundEnabled = true;
+Canvases = Canvases or {};
 
 function NeverZen:SetAnimations(enabled)
 	self.AnimationsEnabled = enabled and true or false;
-
 	for _, entry in ipairs(self.GradientSpins or {}) do
 		pcall(function()
 			if self.AnimationsEnabled then
@@ -2216,64 +2262,8 @@ function NeverZen:SetAnimations(enabled)
 			end
 		end);
 	end
-
 	return self.AnimationsEnabled;
 end
-
--- ----------------------------------------------------------------------
--- rain: the nevermore weather, inside the window (see UI.rain below)
--- ----------------------------------------------------------------------
-NeverZen.RainEnabled = true;
-
-function NeverZen:SetRain(enabled)
-	self.RainEnabled = enabled and true or false;
-	for _, entry in ipairs(self.RainFields or {}) do
-		pcall(function()
-			entry:SetActive(self.RainEnabled);
-		end);
-	end
-	return self.RainEnabled;
-end
-
--- load cue, same as nevermore: one embedded sound id, fired once when the
--- window is built, then cleaned up. no loop, no SoundService leftovers.
-NeverZen.DefaultLoadSoundId = "rbxassetid://86772807813718";
-NeverZen.LoadSoundId = NeverZen.DefaultLoadSoundId;
-NeverZen.LoadSoundEnabled = true;
-
-function NeverZen:PlayLoadSound(opts)
-	opts = opts or {};
-	local id = opts.SoundId or self.LoadSoundId or self.DefaultLoadSoundId;
-	local enabled = (opts.Enabled == nil) and (self.LoadSoundEnabled ~= false) or (opts.Enabled and true or false);
-	if not enabled or not id or id == "" then return nil end;
-
-	local ok, sound = pcall(function()
-		local s = Instance.new("Sound");
-		s.Name = "NeverZenLoadSound";
-		s.SoundId = tostring(id);
-		s.Volume = math.clamp(tonumber(opts.Volume) or 0.5, 0, 1);
-		s.Parent = game:GetService("SoundService");
-		s:Play();
-		return s;
-	end);
-	if not ok or not sound then return nil end;
-
-	self._loadSound = sound;
-	task.delay(opts.Duration or 4, function()
-		pcall(function() sound:Destroy() end);
-		if self._loadSound == sound then self._loadSound = nil end;
-	end);
-	return sound;
-end
-
-function NeverZen:SetLoadSound(enabled)
-	self.LoadSoundEnabled = enabled and true or false;
-	return self.LoadSoundEnabled;
-end
-
--- kept for older calls: the boot cue does not loop, so "ambient" just means
--- "the same one-shot load sound" here
-NeverZen.CreateAmbient = NeverZen.PlayLoadSound;
 
 function NeverZen:SetParticles(enabled)
 	self.ParticlesEnabled = enabled and true or false;
@@ -2287,6 +2277,421 @@ function NeverZen:SetParticles(enabled)
 	end
 	return self.ParticlesEnabled;
 end
+
+-- plain plate (no animation): the fallback for reduced motion and a cheap
+-- static background for small surfaces.
+-- opts: Size, Text, TextTransparency, Color, TextScale, FitFull, Font, ZIndex
+function UI.asciiBackdrop(parent, opts)
+	opts = opts or {};
+
+	local label = UI.new("TextLabel", {
+		Name = "BackgroundArt",
+		Parent = parent,
+		Size = opts.Size or UDim2.fromScale(1, 1),
+		Position = UDim2.fromScale(0.5, 0.5),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Font = opts.Font or Enum.Font.Code,
+		Text = opts.Text or ASCII_TRIMMED or ASCII_BACKGROUND,
+		TextSize = 8,
+		TextColor3 = opts.Color or NeverZen.Palette.TextMuted,
+		TextTransparency = opts.TextTransparency or 0.82,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		TextWrapped = false,
+		TextScaled = false,
+		RichText = false,
+		Active = false,
+		Selectable = false,
+		ZIndex = opts.ZIndex or 1,
+	});
+
+	local textScale = opts.TextScale or 1;
+	local fitFull = opts.FitFull ~= false;
+
+	local function fit()
+		local width = label.AbsoluteSize.X;
+		local height = label.AbsoluteSize.Y;
+		if width <= 1 or height <= 1 then return end;
+		local cols = math.max(ASCII_COLS or 120, 1);
+		local rows = math.max(ASCII_ROWS or 41, 1);
+		local byWidth = width / (cols * 0.6 * 1.02);
+		local byHeight = height / (rows * 1.2);
+		local size = (fitFull and byWidth or math.min(byWidth, byHeight)) * textScale;
+		size = math.floor(math.clamp(size, 3, 40) + 0.5);
+		if size ~= label.TextSize then
+			label.TextSize = size;
+		end
+	end
+
+	fit();
+	local connection = label:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit);
+
+	return {
+		Label = label,
+		Frame = label,
+		Connection = connection,
+		SetVisible = function(self, value)
+			label.Visible = value and true or false;
+		end,
+		SetTransparency = function(self, value)
+			label.TextTransparency = math.clamp(tonumber(value) or 0.82, 0, 1);
+		end,
+		SetColor = function(self, color)
+			label.TextColor3 = color or NeverZen.Palette.TextMuted;
+		end,
+		SetText = function(self, text)
+			label.Text = tostring(text or "");
+			fit();
+		end,
+		SetScale = function(self, value)
+			textScale = math.clamp(tonumber(value) or 1, 0.3, 3);
+			fit();
+		end,
+		SetFitFull = function(self, value)
+			fitFull = value and true or false;
+			fit();
+		end,
+		SetShimmer = function() end,
+		SetParallax = function() end,
+		SetParallaxPower = function() end,
+		SetPeriod = function() end,
+		SetBand = function() end,
+		SetTint = function() end,
+		Fit = fit,
+		Destroy = function(self)
+			if self.Connection then
+				self.Connection:Disconnect();
+				self.Connection = nil;
+			end
+			label:Destroy();
+		end,
+	};
+end;
+
+-- ----------------------------------------------------------------------
+-- shimmer + parallax: the plate is split into one label per art row. a band
+-- of light travels down the rows and tints them; the whole block drifts a few
+-- pixels with the cursor. one Heartbeat per field, no per-character tweens.
+-- ----------------------------------------------------------------------
+local SHIMMER_FRAMES_PER_SECOND = 45;
+
+local function colorToHex(color)
+	local r = math.floor(math.clamp(color.R * 255, 0, 255) + 0.5);
+	local g = math.floor(math.clamp(color.G * 255, 0, 255) + 0.5);
+	local b = math.floor(math.clamp(color.B * 255, 0, 255) + 0.5);
+	return string.format("#%02X%02X%02X", r, g, b);
+end
+
+local function smoothstep(t)
+	t = math.clamp(t, 0, 1);
+	return t * t * (3 - 2 * t);
+end
+
+-- opts: Color, Tint, TextTransparency, TextScale, FitFull, ZIndex,
+--       Band, Period, Shimmer, Parallax
+function UI.asciiShimmer(parent, opts)
+	if NeverZen.ReducedMotion or NeverZen.AnimationsEnabled == false then
+		return UI.asciiBackdrop(parent, {
+			TextTransparency = opts and opts.TextTransparency,
+			TextScale = opts and opts.TextScale,
+			FitFull = opts and opts.FitFull,
+			Color = opts and opts.Color,
+			ZIndex = opts and opts.ZIndex,
+		});
+	end
+
+	opts = opts or {};
+
+	local baseColor = opts.Color or NeverZen.Palette.TextMuted;
+	local tintColor = opts.Tint or baseColor;
+	local baseTransparency = tonumber(opts.TextTransparency) or 0.82;
+	local textScale = tonumber(opts.TextScale) or 1;
+	local fitFull = opts.FitFull ~= false;
+	local band = tonumber(opts.Band) or 0.45;
+	local period = tonumber(opts.Period) or 9;
+	local shimmerOn = opts.Shimmer ~= false;
+	local parallaxPower = tonumber(opts.Parallax) or 8;
+
+	local lines = {};
+	for line in string.gmatch((ASCII_TRIMMED or ASCII_BACKGROUND) .. "\n", "([^\n]*)\n") do
+		lines[#lines + 1] = line;
+	end
+	local rows = #lines;
+	local cols = math.max(ASCII_COLS or 120, 1);
+	if rows == 0 then
+		lines = { "" };
+		rows = 1;
+	end
+
+	-- container: fixed to the window, clips the plate when it is wider than it
+	local field = UI.new("Frame", {
+		Name = "ArtShimmer",
+		Parent = parent,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Size = UDim2.fromScale(1, 1),
+		ClipsDescendants = true,
+		Active = false,
+		Selectable = false,
+		ZIndex = opts.ZIndex or 1,
+	});
+
+	-- rows live inside a scissored holder so parallax can move them freely
+	local holder = UI.new("Frame", {
+		Name = "Rows",
+		Parent = field,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = opts.ZIndex or 1,
+	});
+	local holderScale = Instance.new("UIScale");
+	holderScale.Scale = 1.04; -- a little headroom, so drifting never shows an edge
+	holderScale.Parent = holder;
+
+	local labels = table.create(rows);
+	for index = 1, rows do
+		labels[index] = UI.new("TextLabel", {
+			Name = "row" .. tostring(index),
+			Parent = holder,
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Font = Enum.Font.Code,
+			Text = lines[index],
+			TextSize = 8,
+			TextColor3 = baseColor,
+			TextTransparency = baseTransparency,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextYAlignment = Enum.TextYAlignment.Center,
+			TextWrapped = false,
+			TextScaled = false,
+			RichText = false,
+			Active = false,
+			Selectable = false,
+			Size = UDim2.new(1, 0, 0, 12),
+			Position = UDim2.new(0, 0, 0, 0),
+			ZIndex = opts.ZIndex or 1,
+		});
+	end
+
+	local rowHeight = 12;
+	local offsetY = 0;
+	local parallaxX, parallaxY = 0, 0;
+	local phase = 0;
+	local dirtyRows = {};
+	local lastPainted = {};
+	local layout, applyParallax, paintRow, paint; -- forward: layout() paints
+
+	layout = function()
+		local width = field.AbsoluteSize.X;
+		local height = field.AbsoluteSize.Y;
+		if width <= 1 or height <= 1 then return end;
+
+		local byWidth = width / (cols * 0.6 * 1.02);
+		local byHeight = height / (rows * 1.2);
+		local size = (fitFull and byWidth or math.min(byWidth, byHeight)) * textScale;
+		size = math.floor(math.clamp(size, 3, 40) + 0.5);
+
+		rowHeight = math.max(math.ceil(size * 1.2), 4);
+		local blockHeight = rowHeight * rows;
+		offsetY = math.floor((height - blockHeight) / 2);
+
+		for index = 1, rows do
+			local label = labels[index];
+			label.TextSize = size;
+			label.Size = UDim2.new(1, 0, 0, rowHeight);
+			label.Position = UDim2.new(0, 0, 0, offsetY + (index - 1) * rowHeight);
+		end
+
+		applyParallax();
+		paint(phase, true);
+	end;
+
+	applyParallax = function()
+		if not holder.Parent then return end;
+		holder.Position = UDim2.new(0, parallaxX, 0, parallaxY);
+	end;
+
+	-- one row of the plate: plain when the band is far, tinted when it is near
+	paintRow = function(index, intensity)
+		local label = labels[index];
+		if not label or not label.Parent then return end;
+
+		local state = (intensity > 0.004) and math.floor(intensity * 255) or 0;
+		if lastPainted[index] == state then return end;
+		lastPainted[index] = state;
+
+		if state == 0 then
+			if label.RichText then label.RichText = false end
+			label.Text = lines[index];
+			return;
+		end
+
+		local color = baseColor:Lerp(tintColor, state / 255);
+		label.RichText = true;
+		label.Text = ('<font color="%s">%s</font>'):format(colorToHex(color), lines[index]);
+	end;
+
+	paint = function(currentPhase, force)
+		if not shimmerOn then
+			if force then
+				for index = 1, rows do paintRow(index, 0) end
+			end
+			return;
+		end
+
+		-- the band travels from above the plate to below it
+		local travel = 1 + band * 2;
+		local center = ((currentPhase % 1) * travel) - band;
+
+		for index = 1, rows do
+			local t = (index - 1) / math.max(rows - 1, 1);
+			local distance = math.abs(t - center);
+			local intensity = 0;
+			if distance < band then
+				-- bright ridge in the middle of the band, fading to nothing at its edges
+				local local_ = 1 - (distance / band);
+				intensity = smoothstep(math.clamp(local_ * 1.25 - 0.15, 0, 1)) * 0.75;
+			end
+			paintRow(index, intensity);
+		end
+	end;
+
+	layout();
+	local sizeConnection = field:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout);
+
+	local accumulator = 0;
+	local active = true;
+	local heartbeat = RunService.Heartbeat:Connect(function(dt)
+		if not active or not shimmerOn then return end;
+		if not field.Parent then return end;
+		if NeverZen.AnimationsEnabled == false or NeverZen.ReducedMotion then return end;
+
+		accumulator += math.min(dt, 0.1);
+		local step = 1 / SHIMMER_FRAMES_PER_SECOND;
+		if accumulator < step then return end;
+		accumulator = 0;
+
+		phase = (phase + step / math.max(period, 1)) % 1;
+		paint(phase, false);
+	end);
+
+	local wrapper = {};
+	wrapper.Frame = field;
+	wrapper.Labels = labels;
+	wrapper.Rows = rows;
+	wrapper.Cols = cols;
+
+	wrapper.SetVisible = function(self, value)
+		field.Visible = value and true or false;
+	end;
+	wrapper.SetTransparency = function(self, value)
+		baseTransparency = math.clamp(tonumber(value) or 0.82, 0, 1);
+		for index = 1, rows do
+			labels[index].TextTransparency = baseTransparency;
+		end
+	end;
+	wrapper.SetColor = function(self, value)
+		baseColor = value or NeverZen.Palette.TextMuted;
+		for index = 1, rows do
+			labels[index].TextColor3 = baseColor;
+		end
+		lastPainted = {};
+		paint(phase, true);
+	end;
+	wrapper.SetTint = function(self, value)
+		tintColor = value or baseColor;
+		lastPainted = {};
+		paint(phase, true);
+	end;
+	wrapper.SetScale = function(self, value)
+		textScale = math.clamp(tonumber(value) or 1, 0.3, 3);
+		layout();
+	end;
+	wrapper.SetFitFull = function(self, value)
+		fitFull = value and true or false;
+		layout();
+	end;
+	wrapper.SetBand = function(self, value)
+		band = math.clamp(tonumber(value) or 0.45, 0.08, 1);
+		lastPainted = {};
+		paint(phase, true);
+	end;
+	wrapper.SetPeriod = function(self, value)
+		period = math.clamp(tonumber(value) or 9, 1.5, 40);
+	end;
+	wrapper.SetShimmer = function(self, value)
+		shimmerOn = value and true or false;
+		if not shimmerOn then lastPainted = {} end
+		paint(phase, true);
+	end;
+	wrapper.SetParallax = function(self, x, y)
+		local power = parallaxPower;
+		parallaxX = math.clamp(tonumber(x) or 0, -1, 1) * power;
+		parallaxY = math.clamp(tonumber(y) or 0, -1, 1) * power * 0.6;
+		applyParallax();
+	end;
+	wrapper.SetParallaxPower = function(self, value)
+		parallaxPower = math.clamp(tonumber(value) or 8, 0, 40);
+	end;
+	wrapper.Fit = layout;
+	wrapper.SetActive = function(self, value)
+		active = value and true or false;
+		field.Visible = active;
+	end;
+	wrapper.Destroy = function(self)
+		if heartbeat then
+			heartbeat:Disconnect();
+			heartbeat = nil;
+		end
+		if sizeConnection then
+			sizeConnection:Disconnect();
+			sizeConnection = nil;
+		end
+		for index = #NeverZen.ArtFields, 1, -1 do
+			if NeverZen.ArtFields[index] == self then
+				table.remove(NeverZen.ArtFields, index);
+			end
+		end
+		field:Destroy();
+	end;
+
+	table.insert(NeverZen.ArtFields, wrapper);
+	return wrapper;
+end;
+
+-- typewriter for microcopy: the plate is a terminal, so labels can behave like
+-- one. returns a cancel function; respects reduced motion.
+function NeverZen:TypeText(label, text, opts)
+	opts = opts or {};
+	if not label or not label.Parent then return function() end end;
+	text = tostring(text or "");
+
+	if self.ReducedMotion or self.AnimationsEnabled == false then
+		label.Text = text;
+		return function() end;
+	end
+
+	local speed = math.clamp(tonumber(opts.Speed) or 0.028, 0.008, 0.2);
+	local token = (label:GetAttribute("NZTypeToken") or 0) + 1;
+	label:SetAttribute("NZTypeToken", token);
+	label.Text = "";
+
+	task.spawn(function()
+		for index = 1, #text do
+			if not label.Parent then return end;
+			if label:GetAttribute("NZTypeToken") ~= token then return end;
+			label.Text = string.sub(text, 1, index);
+			task.wait(speed);
+		end
+	end);
+
+	return function()
+		pcall(function() label:SetAttribute("NZTypeToken", token + 1) end);
+	end
+end;
 
 function UI.particles(parent, opts)
 	opts = opts or {};
@@ -2400,238 +2805,6 @@ function UI.particles(parent, opts)
 		active = false;
 		field.Visible = false;
 	end
-
-	return wrapper;
-end;
-
--- rain, ported from nevermore: streaks drift down behind the content.
--- one Heartbeat drives every drop; no per-drop tweens or threads.
--- opts: Count, Speed, Angle, ZIndex, Thickness, Size
-function UI.rain(parent, opts)
-	opts = opts or {};
-
-	local field = UI.new("Frame", {
-		Name = "RainField",
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		ClipsDescendants = true,
-		Active = false,
-		Selectable = false,
-		Size = opts.Size or UDim2.fromScale(1, 1),
-		Position = opts.Position or UDim2.fromOffset(0, 0),
-		ZIndex = opts.ZIndex or 2,
-		Parent = parent,
-	});
-
-	local angle = opts.Angle or 11;
-	local thickness = opts.Thickness or 1.55;
-	local speedScale = opts.Speed or 1;
-	local density = opts.Count or 18000;
-	local drops = {};
-
-	-- opts.Count is "one streak per N px²": lower value = heavier rain
-	local function targetCount()
-		local width = math.max(field.AbsoluteSize.X, 1);
-		local height = math.max(field.AbsoluteSize.Y, 1);
-		return math.clamp(math.floor((width * height) / math.max(density, 2000)), 14, 64);
-	end
-
-	local function spawnDrop()
-		local width = math.max(field.AbsoluteSize.X, 1);
-		local height = math.max(field.AbsoluteSize.Y, 1);
-		local len = 10 + math.random() * 22;
-		local drop = UI.new("Frame", {
-			Name = "streak",
-			BackgroundColor3 = (math.random() < 0.24) and NeverZen.Palette.White or NeverZen.Palette.TextDim,
-			BackgroundTransparency = 0.7 + math.random() * 0.16,
-			BorderSizePixel = 0,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Size = UDim2.fromOffset(thickness * (0.65 + math.random() * 0.7), len),
-			Position = UDim2.fromOffset(math.random() * width, math.random() * height),
-			Rotation = angle,
-			ZIndex = field.ZIndex,
-			Parent = field,
-		});
-		drops[#drops + 1] = {
-			inst = drop,
-			len = len,
-			speed = (200 + math.random() * 360) * speedScale,
-			drift = (12 + math.random() * 24) * speedScale,
-		};
-	end
-
-	local function applyDensity()
-		local wanted = targetCount();
-		local ok = pcall(function()
-			while #drops > wanted do
-				local d = table.remove(drops, #drops);
-				if d and d.inst then d.inst:Destroy() end;
-			end
-			while #drops < wanted do
-				spawnDrop();
-			end
-		end);
-		return ok;
-	end
-
-	applyDensity();
-
-	local accumulated = 0;
-	local active = true;
-
-	local connection = RunService.Heartbeat:Connect(function(dt)
-		if not active then return end;
-		if not field.Parent then return end;
-
-		accumulated += dt;
-		if accumulated < (1 / 60) then return end;
-		local step = math.min(accumulated, 0.05);
-		accumulated = 0;
-
-		local w = field.AbsoluteSize.X;
-		local h = field.AbsoluteSize.Y;
-		if w <= 0 or h <= 0 then return end;
-
-		for i = 1, #drops do
-			local d = drops[i];
-			local p = d.inst.Position;
-			local x = p.X.Offset + d.drift * step;
-			local y = p.Y.Offset + d.speed * step;
-			if y > h + d.len then
-				y = -d.len - math.random() * 120;
-				x = math.random() * w;
-			end
-			if x > w + 4 then x = -4 end;
-			d.inst.Position = UDim2.fromOffset(x, y);
-		end
-	end);
-
-	local wrapper = {};
-
-	wrapper.Frame = field;
-	wrapper.Drops = drops;
-	wrapper.SetActive = function(self, value)
-		active = value and true or false;
-		field.Visible = active;
-	end;
-	wrapper.SetDensity = function(self, densityValue)
-		density = math.max(tonumber(densityValue) or 18000, 2000);
-		applyDensity();
-	end;
-	wrapper.SetSpeed = function(self, value)
-		value = math.clamp(tonumber(value) or 1, 0.1, 4);
-		speedScale = value;
-		for i = 1, #drops do
-			local d = drops[i];
-			if not d.baseSpeed then
-				d.baseSpeed = d.speed;
-				d.baseDrift = d.drift;
-			end
-			d.speed = d.baseSpeed * value;
-			d.drift = d.baseDrift * value;
-		end
-	end;
-	wrapper.Destroy = function(self)
-		if connection then
-			connection:Disconnect();
-			connection = nil;
-		end
-		for index = #NeverZen.RainFields, 1, -1 do
-			if NeverZen.RainFields[index] == self then
-				table.remove(NeverZen.RainFields, index);
-			end
-		end
-		field:Destroy();
-	end;
-
-	table.insert(NeverZen.RainFields, wrapper);
-
-	if NeverZen.RainEnabled == false then
-		active = false;
-		field.Visible = false;
-	end
-
-	return wrapper;
-end;
-
--- the nevermore plate: the ASCII drawing sits INSIDE the window on the back
--- layer, follows it when dragged and scales with it. it also re-fits its text
--- scale on resize, because NeverZen windows are resizable.
--- opts: Size, TextTransparency, Color, TextScale, Font, ZIndex
-function UI.asciiBackdrop(parent, opts)
-	opts = opts or {};
-
-	local label = UI.new("TextLabel", {
-		Name = "BackgroundArt",
-		Parent = parent,
-		Size = opts.Size or UDim2.fromScale(1, 1),
-		Position = UDim2.fromScale(0.5, 0.5),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		Font = opts.Font or Enum.Font.Code,
-		Text = opts.Text or ASCII_BACKGROUND,
-		TextSize = 8,
-		TextColor3 = opts.Color or NeverZen.Palette.TextMuted,
-		TextTransparency = opts.TextTransparency or 0.82,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextYAlignment = Enum.TextYAlignment.Center,
-		TextWrapped = false,
-		TextScaled = false,
-		RichText = false,
-		Active = false,
-		Selectable = false,
-		ZIndex = opts.ZIndex or 1,
-	});
-
-	-- keep the plate proportional: the art is ~120 columns wide, so size the
-	-- glyphs from the frame instead of letting the text wrap or clip.
-	local textScale = opts.TextScale or 1;
-
-	local function fit()
-		local width = label.AbsoluteSize.X;
-		local height = label.AbsoluteSize.Y;
-		if width <= 1 or height <= 1 then return end;
-		local byWidth = width / 128;
-		local byHeight = height / 62;
-		local size = math.floor(math.clamp(math.min(byWidth, byHeight) * textScale, 3, 22) + 0.5);
-		if size ~= label.TextSize then
-			label.TextSize = size;
-		end
-	end
-
-	fit();
-	local connection = label:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit);
-
-	local wrapper = {
-		Label = label,
-		Connection = connection,
-		SetVisible = function(self, value)
-			label.Visible = value and true or false;
-		end,
-		SetTransparency = function(self, value)
-			label.TextTransparency = math.clamp(tonumber(value) or 0.82, 0, 1);
-		end,
-		SetText = function(self, text)
-			label.Text = tostring(text or "");
-			fit();
-		end,
-		SetColor = function(self, color)
-			label.TextColor3 = color or NeverZen.Palette.TextMuted;
-		end,
-		SetScale = function(self, value)
-			textScale = math.clamp(tonumber(value) or 1, 0.3, 3);
-			fit();
-		end,
-		Fit = fit,
-		Destroy = function(self)
-			if self.Connection then
-				self.Connection:Disconnect();
-				self.Connection = nil;
-			end
-			label:Destroy();
-		end,
-	};
 
 	return wrapper;
 end;
@@ -2882,7 +3055,7 @@ function NeverZen.new(config)
 	NeverZen.ParticlesEnabled = config.Particles;
 	config.ParticleCount = config.ParticleCount or 52;
 
-	-- the nevermore plate + weather: ON by default (Art / art, Rain / rain, Sound)
+	-- the nevermore plate + load cue: ON by default (Art / art, Sound)
 	local artSetting = config.Art;
 	if artSetting == nil then artSetting = config.art end
 	local Defaults = NeverZen.Defaults;
@@ -2890,13 +3063,24 @@ function NeverZen.new(config)
 	config.ArtTransparency = tonumber(config.ArtTransparency) or Defaults.ArtTransparency;
 	config.ArtScale = tonumber(config.ArtScale) or Defaults.ArtScale;
 
-	local rainSetting = config.Rain;
-	if rainSetting == nil then rainSetting = config.rain end
-	config.Rain = (rainSetting == nil) and Defaults.Rain or (rainSetting and true or false);
-	config.RainCount = tonumber(config.RainCount) or Defaults.RainCount;
-	config.RainSpeed = tonumber(config.RainSpeed) or Defaults.RainSpeed;
-	config.RainAngle = tonumber(config.RainAngle) or Defaults.RainAngle;
-	NeverZen.RainEnabled = config.Rain;
+	-- wide plate: the window itself gets wider so the art spans more columns
+	config.ArtFitFull = (config.ArtFitFull == nil) and Defaults.ArtFitFull or (config.ArtFitFull and true or false);
+	config.ArtWide = tonumber(config.ArtWide) or Defaults.ArtWide;
+	if config.ArtWide < 1 then config.ArtWide = 1 end
+	config.ArtShimmer = (config.ArtShimmer == nil) and Defaults.ArtShimmer or (config.ArtShimmer and true or false);
+	config.ArtParallax = tonumber(config.ArtParallax) or Defaults.ArtParallax;
+	config.ArtPeriod = tonumber(config.ArtPeriod) or Defaults.ArtPeriod;
+	config.ArtBand = tonumber(config.ArtBand) or Defaults.ArtBand;
+	config.BaseScale = config.Scale;
+	if config.ArtWide > 1 and typeof(config.Scale) == "UDim2" then
+		-- a wider window means a wider plate: widen, but never past the viewport
+		local okViewport, viewport = pcall(function() return workspace.CurrentCamera.ViewportSize end)
+		local wideTarget = math.floor(config.Scale.X.Offset * config.ArtWide + 0.5)
+		if okViewport and viewport then
+			wideTarget = math.min(wideTarget, math.floor(viewport.X * 0.92))
+		end
+		config.Scale = UDim2.fromOffset(wideTarget, config.Scale.Y.Offset)
+	end
 
 	-- load cue: config.LoadSound (as in nevermore) wins, LoadSoundId is an alias.
 	-- enabled by default; Sound = false / LoadSound = false turns it off.
@@ -3677,25 +3861,31 @@ function NeverZen.new(config)
 
 	-- the plate is on by default (config.Art defaults to true)
 	local artOn = (config.Art == nil) and true or (config.Art and true or false);
-	local AsciiField = UI.asciiBackdrop(WindowFrame, {
+	local AsciiField = UI.asciiShimmer(WindowFrame, {
 		ZIndex = 1,
 		TextTransparency = tonumber(config.ArtTransparency) or 0.82,
 		TextScale = tonumber(config.ArtScale) or 1,
+		FitFull = config.ArtFitFull,
+		Shimmer = config.ArtShimmer ~= false,
+		Parallax = config.ArtParallax or 8,
+		Period = config.ArtPeriod or 9,
+		Band = config.ArtBand or 0.45,
+		Color = P.TextMuted,
+		Tint = P.Text,
 	});
 	AsciiField:SetVisible(artOn);
 	WindowSignal.AsciiField = AsciiField;
 
-	local RainField = UI.rain(WindowFrame, {
-		ZIndex = 2,
-		Count = config.RainCount,
-		Speed = config.RainSpeed,
-		Angle = config.RainAngle,
-	});
-
 	local ParticleField = UI.particles(WindowFrame, {
-		ZIndex = 3,
+		ZIndex = 2,
 		Count = config.ParticleCount or NeverZen.Design.Particles.Count,
 	});
+	WindowSignal.ParticleField = ParticleField;
+	if ParticleField and ParticleField.Frame then
+		ParticleField.Frame.AnchorPoint = Vector2.new(0.5, 0.5);
+		ParticleField.Frame.Position = UDim2.new(0.5, 0, 0.5, 0);
+		ParticleField.Frame.Size = UDim2.new(1.08, 0, 1.08, 0);
+	end
 
 	-- load cue, exactly like nevermore: fired once, 0.5s after the window exists
 	task.delay(0.5, function()
@@ -4627,6 +4817,30 @@ function NeverZen.new(config)
 
 	local TabIndex = 0;
 
+	-- creative surface #1: sections can carry a typewriter "note" that prints
+	-- itself when the section exists. plain text, same palette, zero chrome.
+	function WindowSignal:Note(text, opts)
+		opts = opts or {};
+		local Parent = opts.Section and opts.Section._Frame or opts.Parent;
+		if not Parent then return nil end;
+		local Label = UI.text({
+			Parent = Parent,
+			Size = UDim2.new(1, 0, 0, 14),
+			Text = "",
+			Color = opts.Color or P.TextMuted,
+			Size_ = 10.5,
+			Wrapped = true,
+			YAlign = Enum.TextYAlignment.Top,
+			Weight = FW.Regular,
+		});
+		Label.TextSize = 10.5;
+		Label.ZIndex = 15;
+		UI.padding(Label, 0, 0, 6, 2);
+		if opts.LayoutOrder then pcall(function() Label.LayoutOrder = opts.LayoutOrder end) end
+		NeverZen:TypeText(Label, text, { Speed = opts.Speed or 0.02 });
+		return Label;
+	end;
+
 	function WindowSignal:AddTab(config)
 		config = NeverZen:CloneConfig(config);
 		config.Name = config.Name or 'Example';
@@ -4680,11 +4894,26 @@ function NeverZen.new(config)
 		TabIconScale.Scale = 1;
 		TabIconScale.Parent = TabIcon;
 
+		local TabCrest = UI.text({
+			Parent = TabButton,
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -10, 0.5, 0),
+			Size = UDim2.fromOffset(22, 12),
+			Text = string.format("%02d", myOrder),
+			Color = P.TextMuted,
+			Size_ = 9,
+			XAlign = Enum.TextXAlignment.Right,
+			Weight = FW.Medium,
+		});
+		TabCrest.TextSize = 9;
+		TabCrest.ZIndex = 13;
+		TabCrest.TextTransparency = 0.45;
+
 		local TabName = UI.text({
 			Parent = TabButton,
 			Position = UDim2.new(0, 38, 0.5, 0),
 			AnchorPoint = Vector2.new(0, 0.5),
-			Size = UDim2.new(1, -50, 0, 18),
+			Size = UDim2.new(1, -76, 0, 18),
 			Text = config.Name,
 			Color = P.TextDim,
 			Size_ = 13,
@@ -5240,6 +5469,45 @@ WindowSignal.SlideOutPage = slideOutPage;
 				LayoutOrder = SectionOrder,
 			});
 			UI.corner(Section, D.Radius.md);
+
+			-- hover light: a soft gradient sweep across the plate when the cursor
+			-- enters a card. one UIGradient per section, no images, no tween storm.
+			local SectionSheen = UI.new("UIGradient", {
+				Name = "SectionSheen",
+				Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 255, 255)),
+					ColorSequenceKeypoint.new(0.42, Color3.fromRGB(255, 255, 255)),
+					ColorSequenceKeypoint.new(0.50, Color3.fromRGB(255, 255, 255)),
+					ColorSequenceKeypoint.new(0.58, Color3.fromRGB(255, 255, 255)),
+					ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 255, 255)),
+				}),
+				Transparency = NumberSequence.new({
+					NumberSequenceKeypoint.new(0.00, 1),
+					NumberSequenceKeypoint.new(0.42, 1),
+					NumberSequenceKeypoint.new(0.50, 0.955),
+					NumberSequenceKeypoint.new(0.58, 1),
+					NumberSequenceKeypoint.new(1.00, 1),
+				}),
+				Rotation = 90,
+				Parent = Section,
+			});
+			local sheenActive = false;
+			local function sheenSweep()
+				if sheenActive or NeverZen.AnimationsEnabled == false or NeverZen.ReducedMotion then return end
+				sheenActive = true;
+				local info = TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out);
+				local sweep = TweenService_:Create(SectionSheen, info, { Offset = Vector2.new(-0.45, 0) });
+				sweep.Completed:Connect(function()
+					sheenActive = false;
+					pcall(function() SectionSheen.Offset = Vector2.new(0.45, 0) end);
+				end);
+				sweep:Play();
+			end
+			SectionSheen.Offset = Vector2.new(0.45, 0);
+			SectionSignal.Sheen = SectionSheen;
+			SectionSignal.Sweep = sheenSweep;
+			NeverZen:Hover(Section, sheenSweep, function() end);
+
 			table.insert(WindowSignal.TransparencyCards, Section);
 			local SectionStroke = UI.gradientStroke(Section, {
 				Transparency = 0.70,
@@ -5291,6 +5559,23 @@ WindowSignal.SlideOutPage = slideOutPage;
 			});
 			Label.TextSize = 13;
 			Label.ZIndex = 15;
+			Label.Position = UDim2.new(0, 44, 0.5, -4);
+			Label.Size = UDim2.new(1, -44, 0, 18);
+
+			-- crest: the section wears its index in the plate's own typewriter face
+			local Crest = UI.text({
+				Parent = head,
+				Position = UDim2.new(0, 22, 0.5, -5),
+				AnchorPoint = Vector2.new(0, 0.5),
+				Size = UDim2.fromOffset(18, 12),
+				Text = string.format("%02d", SectionOrder),
+				Color = P.TextMuted,
+				Size_ = 9,
+				Weight = FW.Medium,
+			});
+			Crest.TextSize = 9;
+			Crest.ZIndex = 15;
+			Crest.TextTransparency = 0.35;
 
 			local HeadLine = UI.new("Frame", {
 				Parent = head,
@@ -8488,6 +8773,15 @@ WindowSignal.SlideOutPage = slideOutPage;
 
 			SectionSignal._Frame = Section;
 			SectionSignal._Head = head;
+			SectionSignal._Config = Config;
+			SectionSignal.Note = function(self, text, opts)
+				opts = opts or {};
+				opts.Section = self;
+				return WindowSignal:Note(text, opts);
+			end;
+			SectionSignal._Label = Label;
+			WindowSignal.Sections = WindowSignal.Sections or {};
+			table.insert(WindowSignal.Sections, SectionSignal);
 			SectionSignal._Items = itemForSearch;
 			SectionSignal.RefreshDependencies = function(self) WindowSignal:RefreshDependencies() end;
 
@@ -8816,6 +9110,9 @@ WindowSignal.SlideOutPage = slideOutPage;
 		TabSignal.Target = TabButton;
 
 		function TabSignal:Select()
+			if TabSubtitle and TabSubtitle.Parent then
+				NeverZen:TypeText(TabSubtitle, tostring(TabName.Text), { Speed = 0.022 });
+			end
 			WindowSignal:SelectTab(TabIden);
 		end;
 
@@ -10356,7 +10653,7 @@ WindowSignal.SlideOutPage = slideOutPage;
 		end
 	end);
 
-	local scaleBase = config.Scale;
+	local scaleBase = WindowSignal.BaseScale or config.Scale;
 
 	settingsSliderRow("Interface Scale", 80, 130, 100, function(value)
 		local factor = value / 100;
@@ -10385,30 +10682,34 @@ WindowSignal.SlideOutPage = slideOutPage;
 		end
 	end, ArtBlock, "%", "maximize");
 
-	local WeatherBlock = settingsBlock("cloud-rain", "Weather");
+	local _, _, setFillWidthSwitch = settingsSwitchRow("maximize", "Fill Width", config.ArtFitFull, function(value)
+		WindowSignal:SetArtFitFull(value);
+	end, ArtBlock);
+	WindowSignal.SetArtFillSwitch = setFillWidthSwitch;
 
-	local _, _, setRainSwitch = settingsSwitchRow("cloud-rain", "Rain", config.Rain, function(value)
-		WindowSignal:SetRain(value);
-	end, WeatherBlock);
-	WindowSignal.SetRainSwitch = setRainSwitch;
+	settingsSliderRow("Window Width", 100, 200, math.floor((config.ArtWide or 1) * 100 + 0.5), function(value)
+		WindowSignal:SetArtWide(value / 100);
+	end, ArtBlock, "%", "move-horizontal");
 
-	-- 20% -> sparse (one streak per 24000 px), 100% -> heavy (one per 6000 px)
-	local function densityToSlider(density)
-		density = math.clamp(tonumber(density) or 18000, 6000, 24000);
-		return math.floor(20 + (24000 - density) / 225 + 0.5);
-	end
-	local function sliderToDensity(value)
-		return math.clamp(24000 - (value - 20) * 225, 6000, 24000);
-	end
+	local _, _, setShimmerSwitch = settingsSwitchRow("waves", "Wave Shimmer", config.ArtShimmer, function(value)
+		WindowSignal:SetArtShimmer(value);
+	end, ArtBlock);
+	WindowSignal.SetArtShimmerSwitch = setShimmerSwitch;
 
-	settingsSliderRow("Rain Density", 20, 100, densityToSlider(config.RainCount), function(value)
-		WindowSignal:SetRainDensity(sliderToDensity(value));
-	end, WeatherBlock, "%", "cloud-drizzle");
+	-- seconds for one full sweep: lower = faster
+	settingsSliderRow("Shimmer Speed", 2, 16, math.floor((config.ArtPeriod or 9) + 0.5), function(value)
+		config.ArtPeriod = value;
+		if WindowSignal.AsciiField then WindowSignal.AsciiField:SetPeriod(value) end;
+	end, ArtBlock, "s", "wind");
 
-	settingsSliderRow("Rain Speed", 20, 250, math.floor((config.RainSpeed or 1) * 100 + 0.5), function(value)
-		WindowSignal:SetRainSpeed(value / 100);
-	end, WeatherBlock, "%", "wind");
+	settingsSliderRow("Parallax", 0, 100, math.floor((config.ArtParallax or 8) * 10 + 0.5), function(value)
+		WindowSignal:SetArtParallax(value / 10);
+	end, ArtBlock, "%", "move");
 
+	settingsSliderRow("Shimmer Band", 10, 90, math.floor((config.ArtBand or 0.45) * 100 + 0.5), function(value)
+		config.ArtBand = value / 100;
+		if WindowSignal.AsciiField then WindowSignal.AsciiField:SetBand(config.ArtBand) end;
+	end, ArtBlock, "%", "scan-line");
 
 	local KeybindBlock = settingsBlock("keyboard", "Keybinds");
 
@@ -11040,10 +11341,6 @@ WindowSignal.SlideOutPage = slideOutPage;
 				entry.Frame.Visible = visible;
 			end
 		end
-		-- the rain keeps falling (particles are dots, rain is weather)
-		if visible and RainField and config.Rain ~= false and NeverZen.RainEnabled ~= false then
-			pcall(function() RainField:SetActive(true) end);
-		end
 	end
 
 	local function syncParticles(state)
@@ -11373,6 +11670,55 @@ WindowSignal.SlideOutPage = slideOutPage;
 		end);
 	end
 
+	-- pointer parallax: normalised cursor position (-1..1) drives the plate and,
+	-- softer, the particles. loop-based so fields that appear later still get it.
+	WindowSignal.Pointer = { X = 0, Y = 0, Active = false };
+
+	local function updateParallax()
+		if destroyed then return end;
+		local pointer = WindowSignal.Pointer;
+		local target = WindowSignal.AsciiField;
+		if not target or not target.Frame or not target.Frame.Parent then return end;
+
+		local power = config.ArtParallax or 8;
+		local particles = WindowSignal.ParticleField;
+		local moving = pointer.Active and power > 0;
+
+		if target.SetParallax then
+			if moving then
+				target:SetParallax(pointer.X, pointer.Y);
+			else
+				target:SetParallax(0, 0);
+			end
+		end
+
+		if particles and particles.Frame then
+			local dx = moving and pointer.X * power * 1.8 or 0;
+			local dy = moving and pointer.Y * power * 1.1 or 0;
+			particles.Frame.Position = UDim2.new(0.5, math.floor(dx), 0.5, math.floor(dy));
+		end
+	end
+
+	bind(Services.UserInputService.InputChanged, function(input)
+		if destroyed or dragToggle then return end;
+		if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then return end;
+		if not WindowFrame.Visible then return end;
+		local size = WindowFrame.AbsoluteSize;
+		if size.X <= 0 or size.Y <= 0 then return end;
+		local origin = WindowFrame.AbsolutePosition;
+		local pointer = WindowSignal.Pointer;
+		pointer.X = math.clamp(((input.Position.X - origin.X) / size.X) * 2 - 1, -1, 1);
+		pointer.Y = math.clamp(((input.Position.Y - origin.Y) / size.Y) * 2 - 1, -1, 1);
+		pointer.Active = true;
+		updateParallax();
+	end);
+
+	-- the plate eases back to rest when the cursor leaves the menu
+	bind(WindowFrame.MouseLeave, function()
+		WindowSignal.Pointer.Active = false;
+		updateParallax();
+	end);
+
 	local lastHeaderClick = 0;
 
 	bind(Header.InputBegan, function(input)
@@ -11480,31 +11826,41 @@ WindowSignal.SlideOutPage = slideOutPage;
 	end;
 
 	-- weather + sound: same switches nevermore exposes, NeverZen-flavoured names
-	function WindowSignal:SetRain(enabled)
-		config.Rain = enabled and true or false;
-		NeverZen:SetRain(config.Rain);
-		if WindowSignal.SetRainSwitch then
-			WindowSignal.SetRainSwitch(config.Rain);
+	function WindowSignal:SetArtWide(wide)
+		wide = math.clamp(tonumber(wide) or 1.25, 1, 2);
+		local base = WindowSignal.BaseScale or config.Scale;
+		local height = base.Y.Offset;
+		local target = math.floor(base.X.Offset * wide + 0.5);
+
+		local ok, viewport = pcall(function() return workspace.CurrentCamera.ViewportSize end);
+		if ok and viewport then
+			target = math.min(target, math.floor(viewport.X * 0.92));
 		end
-		return config.Rain;
+
+		config.ArtWide = wide;
+		WindowSignal:SetScale(UDim2.fromOffset(target, height));
+		return config.ArtWide;
 	end;
 
-	function WindowSignal:SetRainSpeed(speed)
-		config.RainSpeed = tonumber(speed) or 1;
-		if RainField then RainField:SetSpeed(config.RainSpeed) end;
-		return config.RainSpeed;
+	function WindowSignal:SetArtShimmer(enabled)
+		config.ArtShimmer = enabled and true or false;
+		if WindowSignal.AsciiField then WindowSignal.AsciiField:SetShimmer(config.ArtShimmer) end;
+		if WindowSignal.SetArtShimmerSwitch then WindowSignal.SetArtShimmerSwitch(config.ArtShimmer) end;
+		return config.ArtShimmer;
 	end;
 
-	function WindowSignal:SetRainDensity(density)
-		config.RainCount = tonumber(density) or config.RainCount;
-		if RainField then RainField:SetDensity(config.RainCount) end;
-		return config.RainCount;
+	function WindowSignal:SetArtParallax(power)
+		config.ArtParallax = math.clamp(tonumber(power) or 8, 0, 40);
+		if WindowSignal.AsciiField then WindowSignal.AsciiField:SetParallaxPower(config.ArtParallax) end;
+		return config.ArtParallax;
 	end;
 
-	function WindowSignal:SetSound(enabled)
-		config.Sound = enabled and true or false;
-		NeverZen:SetLoadSound(config.Sound);
-		return config.Sound;
+	function WindowSignal:SetArtFitFull(enabled)
+		config.ArtFitFull = enabled and true or false;
+		if WindowSignal.AsciiField then
+			WindowSignal.AsciiField:SetFitFull(config.ArtFitFull);
+		end
+		return config.ArtFitFull;
 	end;
 
 	function WindowSignal:SetLoadSound(soundId)
@@ -11523,15 +11879,44 @@ WindowSignal.SlideOutPage = slideOutPage;
 		return NeverZen:PlayLoadSound({ SoundId = config.LoadSound, Volume = config.SoundVolume });
 	end;
 
+	-- reusable plate: any frame can carry the shimmering nevermore art, so new
+	-- tabs or notifiers can call back to it instead of getting a flat background.
+	function WindowSignal:Art(parent, opts)
+		opts = opts or {};
+		return UI.asciiShimmer(parent, {
+			ZIndex = opts.ZIndex or 1,
+			TextTransparency = opts.TextTransparency or config.ArtTransparency,
+			TextScale = opts.TextScale or config.ArtScale,
+			FitFull = (opts.FitFull == nil) and config.ArtFitFull or opts.FitFull,
+			Shimmer = (opts.Shimmer == nil) and config.ArtShimmer or opts.Shimmer,
+			Parallax = opts.Parallax or config.ArtParallax,
+			Band = opts.Band,
+			Period = opts.Period,
+			Color = opts.Color or P.TextMuted,
+			Tint = opts.Tint or P.Text,
+		});
+	end;
+
+	-- backdrop + audio in one call (rain is gone from this build)
 	function WindowSignal:Weather(opts)
 		opts = opts or {};
-		if opts.Rain ~= nil then WindowSignal:SetRain(opts.Rain) end;
-		if opts.Speed ~= nil then WindowSignal:SetRainSpeed(opts.Speed) end;
-		if opts.Density ~= nil then WindowSignal:SetRainDensity(opts.Density) end;
+		if opts.Art ~= nil then WindowSignal:SetArt(opts.Art) end;
+		if opts.ArtTransparency ~= nil then WindowSignal:SetArtTransparency(opts.ArtTransparency) end;
+		if opts.ArtScale ~= nil and WindowSignal.AsciiField then WindowSignal.AsciiField:SetScale(opts.ArtScale) end;
+		if opts.ArtFitFull ~= nil then WindowSignal:SetArtFitFull(opts.ArtFitFull) end;
+		if opts.ArtWide ~= nil then WindowSignal:SetArtWide(opts.ArtWide) end;
 		if opts.Sound ~= nil then WindowSignal:SetSound(opts.Sound) end;
 		if opts.LoadSound ~= nil then WindowSignal:SetLoadSound(opts.LoadSound) end;
 		if opts.Volume ~= nil then WindowSignal:SetVolume(opts.Volume) end;
-		return { Rain = config.Rain, Speed = config.RainSpeed, Density = config.RainCount, Sound = config.Sound, LoadSound = config.LoadSound, Volume = config.SoundVolume };
+		return {
+			Art = config.Art,
+			ArtTransparency = config.ArtTransparency,
+			ArtFitFull = config.ArtFitFull,
+			ArtWide = config.ArtWide,
+			Sound = config.Sound,
+			LoadSound = config.LoadSound,
+			Volume = config.SoundVolume,
+		};
 	end;
 
 	function WindowSignal:Destroy()
@@ -11575,7 +11960,6 @@ WindowSignal.SlideOutPage = slideOutPage;
 
 		ParticleField:Destroy();
 		if AsciiField then AsciiField:Destroy() end;
-		if RainField then RainField:Destroy() end;
 		if BackdropField then BackdropField:Destroy() end;
 		if NeverZen._loadSound then
 			pcall(function() NeverZen._loadSound:Destroy() end);
@@ -11694,6 +12078,7 @@ WindowSignal.SlideOutPage = slideOutPage;
 		end)
 	end);
 
+	WindowSignal.BaseScale = config.BaseScale or config.Scale;
 	WindowSignal.Frame = WindowFrame;
 	WindowSignal.ContentGui = Content;
 	WindowSignal.ScreenGui = Content;
