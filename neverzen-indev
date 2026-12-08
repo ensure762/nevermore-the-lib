@@ -1,4 +1,4 @@
---1
+--2
 cloneref = cloneref or function(...) return ... end;
 cloenfunction = cloenfunction or function(...) return ... end;
 hookfunction = hookfunction or function(a,b) return a end;
@@ -20,11 +20,12 @@ NeverZen.Defaults = {
 	ArtTransparency = 0.82,
 	ArtScale = 1,
 	ArtFitFull = true,      -- art is sized to fill the window WIDTH
-	ArtWide = 1.25,         -- window gets wider than config.Scale, so the plate breathes
+	ArtWide = 1,            -- 1 = plain config.Scale; >1 widens the window
 	ArtShimmer = true,      -- band of light sweeping down the plate
 	ArtParallax = 8,        -- px the plate drifts with the mouse
 	ArtPeriod = 9,          -- seconds per shimmer sweep
 	ArtBand = 0.45,         -- how tall the band of light is
+	Sidebar = "panel",       -- "panel" (196px list) or "rail" (58px icons + tooltips)
 	Sound = true,
 	SoundVolume = 0.5,
 };
@@ -2444,6 +2445,8 @@ function UI.asciiShimmer(parent, opts)
 		Parent = field,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromScale(1, 1),
 		ZIndex = opts.ZIndex or 1,
 	});
@@ -2489,20 +2492,22 @@ function UI.asciiShimmer(parent, opts)
 		local height = field.AbsoluteSize.Y;
 		if width <= 1 or height <= 1 then return end;
 
-		local byWidth = width / (cols * 0.6 * 1.02);
-		local byHeight = height / (rows * 1.2);
+		local byWidth = (width - 16) / (cols * 0.6 * 1.02);
+		local byHeight = (height - 8) / (rows * 1.2);
 		local size = (fitFull and byWidth or math.min(byWidth, byHeight)) * textScale;
 		size = math.floor(math.clamp(size, 3, 40) + 0.5);
 
-		rowHeight = math.max(math.ceil(size * 1.2), 4);
+		-- centre the block as a whole: rows are laid out from the block's top, so
+		-- the plate keeps its optical centre at every window size (that was the drift)
+		rowHeight = size * 1.2;
 		local blockHeight = rowHeight * rows;
 		offsetY = math.floor((height - blockHeight) / 2);
 
 		for index = 1, rows do
 			local label = labels[index];
 			label.TextSize = size;
-			label.Size = UDim2.new(1, 0, 0, rowHeight);
-			label.Position = UDim2.new(0, 0, 0, offsetY + (index - 1) * rowHeight);
+			label.Size = UDim2.new(1, 0, 0, math.ceil(rowHeight) + 1);
+			label.Position = UDim2.new(0, 0, 0, math.floor(offsetY + (index - 1) * rowHeight));
 		end
 
 		applyParallax();
@@ -2511,7 +2516,8 @@ function UI.asciiShimmer(parent, opts)
 
 	applyParallax = function()
 		if not holder.Parent then return end;
-		holder.Position = UDim2.new(0, parallaxX, 0, parallaxY);
+		-- anchored centre: the drift is symmetric, the plate never walks away
+		holder.Position = UDim2.new(0.5, parallaxX, 0.5, parallaxY);
 	end;
 
 	-- one row of the plate: plain when the band is far, tinted when it is near
@@ -3085,6 +3091,7 @@ function NeverZen.new(config)
 	-- load cue: config.LoadSound (as in nevermore) wins, LoadSoundId is an alias.
 	-- enabled by default; Sound = false / LoadSound = false turns it off.
 	config.LoadSound = config.LoadSound or config.LoadSoundId or NeverZen.DefaultLoadSoundId;
+	config.Sidebar = config.Sidebar or config.Nav or Defaults.Sidebar;
 	config.SoundVolume = tonumber(config.SoundVolume or config.LoadSoundVolume) or Defaults.SoundVolume;
 	local soundSetting = config.Sound;
 	if soundSetting == nil then soundSetting = config.SoundEnabled end
@@ -4569,7 +4576,11 @@ function NeverZen.new(config)
 	});
 	table.insert(WindowSignal.FrameMemory.LineColor, HeaderLine);
 
-	local SidebarW = D.SidebarW;
+	-- "rail" navigation: a 58px icon column instead of the 196px panel.
+	-- config.Sidebar = "panel" (default) or "rail".
+	local NavMode = (config.Sidebar == "rail" or config.Rail == true) and "rail" or "panel";
+	local SidebarW = (NavMode == "rail") and 58 or D.SidebarW;
+	WindowSignal.NavMode = NavMode;
 
 	local Body = UI.new("Frame", {
 		Name = "Body",
@@ -4590,6 +4601,18 @@ function NeverZen.new(config)
 		ZIndex = 10,
 	});
 	Sidebar.Size = UDim2.new(0, SidebarW, 1, 0);
+	if NavMode == "rail" then
+		local RailLine = UI.new("Frame", {
+			Parent = Sidebar,
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, 0, 0, 8),
+			Size = UDim2.new(0, 1, 1, -16),
+			BackgroundColor3 = P.Line,
+			BackgroundTransparency = 0.93,
+			BorderSizePixel = 0,
+			ZIndex = 11,
+		});
+	end
 
 	local SidebarLine = UI.new("Frame", {
 		Parent = Sidebar,
@@ -4811,9 +4834,20 @@ function NeverZen.new(config)
 		ZIndex = 10,
 	});
 
-	local function makeItemRecord(frame, name, section)
-		return { Frame = frame, Name = tostring(name or ""), Section = section };
-	end;
+		local function makeItemRecord(frame, name, section)
+			local record = {
+				Frame = frame,
+				Name = tostring(name or ""),
+				Section = section,
+				Tab = TabSignal,
+				TabName = tostring(config.Name or ""),
+			};
+			table.insert(WindowSignal.SearchIndex, record);
+			return record;
+		end;
+
+	-- the search index is filled from makeItemRecord, which runs before this line
+	WindowSignal.SearchIndex = WindowSignal.SearchIndex or {};
 
 	local TabIndex = 0;
 
@@ -4852,6 +4886,7 @@ function NeverZen.new(config)
 
 		local TabSignal = {};
 		local records = {};
+		WindowSignal.SearchIndex = WindowSignal.SearchIndex or {};
 		local pages = {};
 		local subtabButtons = {};
 
@@ -4867,6 +4902,9 @@ function NeverZen.new(config)
 			ClipsDescendants = true,
 		});
 		UI.corner(TabButton, D.Radius.sm);
+		if NavMode == "rail" then
+			TabButton.Size = UDim2.new(1, 0, 0, 40);
+		end
 
 		local ActiveBar = UI.new("Frame", {
 			Parent = TabButton,
@@ -4885,8 +4923,13 @@ function NeverZen.new(config)
 			Image = NeverZen:GetIcon(config.Icon),
 			Color = P.TextMuted,
 			Size = UDim2.fromOffset(16, 16),
-			Position = UDim2.new(0, 12, 0.5, 0),
+			Position = (NavMode == "rail")
+				and UDim2.new(0.5, 0, 0.5, 0)
+				or UDim2.new(0, 12, 0.5, 0),
 		});
+		if NavMode == "rail" then
+			TabIcon.AnchorPoint = Vector2.new(0.5, 0.5);
+		end
 		TabIcon.ZIndex = 13;
 
 		local TabIconScale = Instance.new("UIScale");
@@ -4894,26 +4937,11 @@ function NeverZen.new(config)
 		TabIconScale.Scale = 1;
 		TabIconScale.Parent = TabIcon;
 
-		local TabCrest = UI.text({
-			Parent = TabButton,
-			AnchorPoint = Vector2.new(1, 0.5),
-			Position = UDim2.new(1, -10, 0.5, 0),
-			Size = UDim2.fromOffset(22, 12),
-			Text = string.format("%02d", myOrder),
-			Color = P.TextMuted,
-			Size_ = 9,
-			XAlign = Enum.TextXAlignment.Right,
-			Weight = FW.Medium,
-		});
-		TabCrest.TextSize = 9;
-		TabCrest.ZIndex = 13;
-		TabCrest.TextTransparency = 0.45;
-
 		local TabName = UI.text({
 			Parent = TabButton,
 			Position = UDim2.new(0, 38, 0.5, 0),
 			AnchorPoint = Vector2.new(0, 0.5),
-			Size = UDim2.new(1, -76, 0, 18),
+			Size = UDim2.new(1, -50, 0, 18),
 			Text = config.Name,
 			Color = P.TextDim,
 			Size_ = 13,
@@ -4921,6 +4949,44 @@ function NeverZen.new(config)
 		});
 		TabName.TextSize = 13;
 		TabName.ZIndex = 13;
+
+		if NavMode == "rail" then
+			-- icon-only: the label would not fit 58px, so it becomes a hover tooltip
+			TabName.Visible = false;
+			local RailTip = UI.text({
+				Parent = Content,
+				BackgroundTransparency = 1,
+				Size = UDim2.fromOffset(120, 22),
+				Text = " " .. tostring(config.Name) .. " ",
+				Color = P.Text,
+				Size_ = 11,
+				XAlign = Enum.TextXAlignment.Center,
+				Weight = FW.Medium,
+				ZIndex = 420,
+				Visible = false,
+			});
+			RailTip.TextSize = 11;
+			local TipBg = UI.new("Frame", {
+				Parent = RailTip,
+				Size = UDim2.fromScale(1, 1),
+				BackgroundColor3 = P.SurfaceAlt,
+				BackgroundTransparency = 0.04,
+				BorderSizePixel = 0,
+				ZIndex = 419,
+			});
+			UI.corner(TipBg, D.Radius.sm);
+			UI.stroke(TipBg, 0.85);
+			RailTip.ZIndex = 420;
+			WindowSignal:RegisterInstance("RailTip", function() RailTip:Destroy() end);
+			NeverZen:Hover(TabButton, function()
+				if not TabButton.Parent then return end;
+				local abs = TabButton.AbsolutePosition;
+				RailTip.Position = UDim2.fromOffset(math.floor(abs.X + SidebarW + 6), math.floor(abs.Y + 8));
+				RailTip.Visible = true;
+			end, function()
+				RailTip.Visible = false;
+			end);
+		end
 
 		if config.New then
 			local NewBadge = UI.text({
@@ -5559,23 +5625,8 @@ WindowSignal.SlideOutPage = slideOutPage;
 			});
 			Label.TextSize = 13;
 			Label.ZIndex = 15;
-			Label.Position = UDim2.new(0, 44, 0.5, -4);
-			Label.Size = UDim2.new(1, -44, 0, 18);
-
-			-- crest: the section wears its index in the plate's own typewriter face
-			local Crest = UI.text({
-				Parent = head,
-				Position = UDim2.new(0, 22, 0.5, -5),
-				AnchorPoint = Vector2.new(0, 0.5),
-				Size = UDim2.fromOffset(18, 12),
-				Text = string.format("%02d", SectionOrder),
-				Color = P.TextMuted,
-				Size_ = 9,
-				Weight = FW.Medium,
-			});
-			Crest.TextSize = 9;
-			Crest.ZIndex = 15;
-			Crest.TextTransparency = 0.35;
+			Label.Position = UDim2.new(0, 22, 0.5, -4);
+			Label.Size = UDim2.new(1, -22, 0, 18);
 
 			local HeadLine = UI.new("Frame", {
 				Parent = head,
@@ -9126,13 +9177,17 @@ WindowSignal.SlideOutPage = slideOutPage;
 			WindowSignal:SelectTab(TabIden);
 		end);
 		input.MouseEnter:Connect(function()
-			UI.tween(TabIcon, 0.16, { Position = UDim2.new(0, 14, 0.5, 0) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out);
+			if NavMode ~= "rail" then
+				UI.tween(TabIcon, 0.16, { Position = UDim2.new(0, 14, 0.5, 0) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out);
+			end
 			if TabFrame.Visible then return end;
 			UI.tween(TabName, 0.14, { TextColor3 = P.TextSoft });
 			UI.tween(TabButton, 0.14, { BackgroundTransparency = 0.96 });
 		end);
 		input.MouseLeave:Connect(function()
-			UI.tween(TabIcon, 0.18, { Position = UDim2.new(0, 12, 0.5, 0) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out);
+			if NavMode ~= "rail" then
+				UI.tween(TabIcon, 0.18, { Position = UDim2.new(0, 12, 0.5, 0) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out);
+			end
 			if TabFrame.Visible then return end;
 			UI.tween(TabName, 0.16, { TextColor3 = P.TextDim });
 			UI.tween(TabButton, 0.16, { BackgroundTransparency = 1 });
@@ -10691,6 +10746,15 @@ WindowSignal.SlideOutPage = slideOutPage;
 		WindowSignal:SetArtWide(value / 100);
 	end, ArtBlock, "%", "move-horizontal");
 
+	local NavRow, NavValue = settingsRow("layout", "Navigation", InterfaceBlock);
+	NavValue.Text = (NavMode == "rail") and "Rail" or "Panel";
+	NeverZen:NewInput(NavRow, function()
+		if destroyed then return end;
+		local nextMode = (WindowSignal.NavMode == "rail") and "panel" or "rail";
+		local Notif = NeverZen:CreateNotifier();
+		Notif:new("Navigation", "Set Sidebar = \"" .. nextMode .. "\" and reopen the menu.", 4);
+	end);
+
 	local _, _, setShimmerSwitch = settingsSwitchRow("waves", "Wave Shimmer", config.ArtShimmer, function(value)
 		WindowSignal:SetArtShimmer(value);
 	end, ArtBlock);
@@ -11376,9 +11440,16 @@ WindowSignal.SlideOutPage = slideOutPage;
 			BodyVisible = false;
 			pcall(function() MinIcon.Image = NeverZen:GetIcon("plus") end);
 
-			UI.tw(Sidebar, TweenInfo.new(0.5, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut), {
-				Position = UDim2.new(-1, 0, 0, 0),
-			}):Play();
+			if NavMode == "rail" then
+				-- the icon rail stays: collapsed, only the icons are left
+				UI.tw(Sidebar, TweenInfo.new(0.5, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut), {
+					Position = UDim2.new(0, 0, 0, 0),
+				}):Play();
+			else
+				UI.tw(Sidebar, TweenInfo.new(0.5, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut), {
+					Position = UDim2.new(-1, 0, 0, 0),
+				}):Play();
+			end
 
 			UI.tw(TabWin, TweenInfo.new(0.45, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut), {
 				Position = UDim2.new(1, 0, 0, 0),
@@ -11719,6 +11790,278 @@ WindowSignal.SlideOutPage = slideOutPage;
 		updateParallax();
 	end);
 
+	-- notch: a 60x4 grip on the top edge; click it (or Ctrl+K) to open the palette
+	local Notch = UI.new("TextButton", {
+		Name = "Notch",
+		Parent = WindowFrame,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 3),
+		Size = UDim2.fromOffset(58, 5),
+		BackgroundColor3 = P.Line,
+		BackgroundTransparency = 0.88,
+		BorderSizePixel = 0,
+		Text = "",
+		AutoButtonColor = false,
+		ZIndex = 26,
+	});
+	UI.pill(Notch);
+	WindowSignal.Notch = Notch;
+	NeverZen:Hover(Notch, function()
+		UI.tween(Notch, 0.16, { BackgroundTransparency = 0.55, Size = UDim2.fromOffset(72, 5) });
+	end, function()
+		UI.tween(Notch, 0.18, { BackgroundTransparency = 0.88, Size = UDim2.fromOffset(58, 5) });
+	end);
+
+	-- ------------------------------------------------------------------
+	-- Command-K: one overlay that jumps to any control by name. The index is
+	-- built from the rows every Add* call already creates, so tabs become
+	-- optional for navigation instead of mandatory.
+	-- ------------------------------------------------------------------
+	WindowSignal.PaletteOpen = false;
+
+	local PaletteGui = UI.new("Frame", {
+		Name = "CommandPalette",
+		Parent = Content,
+		BackgroundColor3 = P.Black,
+		BackgroundTransparency = 0.45,
+		BorderSizePixel = 0,
+		Size = UDim2.fromScale(1, 1),
+		Visible = false,
+		ZIndex = 500,
+	});
+
+	local PaletteCard = UI.new("Frame", {
+		Name = "Card",
+		Parent = PaletteGui,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 0, 86),
+		Size = UDim2.fromOffset(430, 52),
+		BackgroundColor3 = P.WindowDeep,
+		BackgroundTransparency = 0.02,
+		BorderSizePixel = 0,
+		ZIndex = 501,
+	});
+	UI.corner(PaletteCard, D.Radius.lg);
+	UI.stroke(PaletteCard, 0.62);
+
+	local PaletteInput = UI.new("TextBox", {
+		Parent = PaletteCard,
+		Position = UDim2.new(0, 14, 0, 0),
+		Size = UDim2.new(1, -28, 0, 44),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Text = "",
+		PlaceholderText = "jump to a setting...",
+		PlaceholderColor3 = P.TextMuted,
+		TextColor3 = P.Text,
+		TextSize = 13,
+		Font = Enum.Font.GothamMedium,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ClearTextOnFocus = false,
+		ZIndex = 502,
+	});
+	WindowSignal.PaletteInput = PaletteInput;
+
+	local PaletteList = UI.new("ScrollingFrame", {
+		Parent = PaletteCard,
+		Position = UDim2.new(0, 0, 0, 44),
+		Size = UDim2.new(1, 0, 0, 0),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 0,
+		CanvasSize = UDim2.fromOffset(0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		ZIndex = 502,
+	});
+	UI.padding(PaletteList, 4, 6, 6, 6);
+	UI.list(PaletteList, { Padding = UDim.new(0, 2) });
+	PaletteList.Visible = false;
+
+	local paletteResults = {};
+
+	local function paletteClose()
+		WindowSignal.PaletteOpen = false;
+		PaletteGui.Visible = false;
+		PaletteList.Visible = false;
+		PaletteCard.Size = UDim2.fromOffset(430, 52);
+		PaletteInput.Text = "";
+		table.clear(paletteResults);
+		for _, child in ipairs(PaletteList:GetChildren()) do
+			if child:IsA("GuiObject") then child:Destroy() end
+		end
+	end
+
+	local function paletteRun(record)
+		if not record or not record.Frame then return end;
+		paletteClose();
+		pcall(function()
+			local tab = record.Tab;
+			if tab and WindowSignal.SelectedTab ~= tab then
+				tab:Select();
+			end
+		end);
+		task.delay(0.12, function()
+			if not record.Frame or not record.Frame.Parent then return end;
+
+			-- scroll the control into view
+			pcall(function()
+				local scrolling = record.Frame.Parent;
+				while scrolling and scrolling.Parent and not scrolling:IsA("ScrollingFrame") do
+					scrolling = scrolling.Parent;
+				end
+				if scrolling then
+					local delta = record.Frame.AbsolutePosition.Y - scrolling.AbsolutePosition.Y;
+					scrolling.CanvasPosition = Vector2.new(0, math.max((scrolling.CanvasPosition.Y + delta) - 60, 0));
+				end
+			end);
+
+			-- flash the row so the eye finds it
+			pcall(function()
+				local flash = UI.new("Frame", {
+					Parent = record.Frame.Parent,
+					Size = UDim2.new(1, 0, 0, record.Frame.AbsoluteSize.Y + 2),
+					Position = record.Frame.Position,
+					BackgroundColor3 = P.White,
+					BackgroundTransparency = 0.86,
+					BorderSizePixel = 0,
+					ZIndex = 300,
+				});
+				UI.corner(flash, D.Radius.sm);
+				UI.tween(flash, 0.55, { BackgroundTransparency = 1 });
+				task.delay(0.7, function() flash:Destroy() end);
+			end);
+		end);
+	end
+
+	local function paletteRefresh(query)
+		for _, child in ipairs(PaletteList:GetChildren()) do
+			if child:IsA("GuiObject") then child:Destroy() end
+		end
+		table.clear(paletteResults);
+
+		query = string.lower(tostring(query or ""));
+		local pool = WindowSignal.SearchIndex or {};
+		local shown = 0;
+
+		for _, record in ipairs(pool) do
+			if shown >= 7 then break end;
+			local name = string.lower(tostring(record.Name or ""));
+			if query == "" or string.find(name, query, 1, true) then
+				shown += 1;
+				table.insert(paletteResults, record);
+
+				local Row = UI.new("TextButton", {
+					Parent = PaletteList,
+					Size = UDim2.new(1, 0, 0, 26),
+					BackgroundColor3 = P.White,
+					BackgroundTransparency = 1,
+					BorderSizePixel = 0,
+					Text = "",
+					AutoButtonColor = false,
+					ZIndex = 503,
+				});
+				UI.corner(Row, D.Radius.xs);
+
+				local OptionName = UI.text({
+					Parent = Row,
+					Position = UDim2.new(0, 8, 0.5, 0),
+					AnchorPoint = Vector2.new(0, 0.5),
+					Size = UDim2.new(1, -100, 0, 16),
+					Text = tostring(record.Name),
+					Color = P.TextSoft,
+					Size_ = 12,
+					Weight = FW.Medium,
+				});
+				OptionName.TextSize = 12;
+				OptionName.ZIndex = 504;
+
+				local Where = UI.text({
+					Parent = Row,
+					AnchorPoint = Vector2.new(1, 0.5),
+					Position = UDim2.new(1, -8, 0.5, 0),
+					Size = UDim2.fromOffset(90, 14),
+					Text = string.upper(tostring(record.TabName or "")),
+					Color = P.TextMuted,
+					Size_ = 9,
+					XAlign = Enum.TextXAlignment.Right,
+					Weight = FW.Medium,
+				});
+				Where.TextSize = 9;
+				Where.ZIndex = 504;
+
+				NeverZen:Hover(Row, function()
+					UI.tween(Row, 0.12, { BackgroundTransparency = 0.92 });
+					UI.tween(OptionName, 0.12, { TextColor3 = P.Text });
+				end, function()
+					UI.tween(Row, 0.14, { BackgroundTransparency = 1 });
+					UI.tween(OptionName, 0.14, { TextColor3 = P.TextSoft });
+				end);
+				Row.MouseButton1Click:Connect(function()
+					paletteRun(record);
+				end);
+			end
+		end
+
+		if shown == 0 then
+			local Empty = UI.text({
+				Parent = PaletteList,
+				Size = UDim2.new(1, 0, 0, 24),
+				Text = "nothing matches",
+				Color = P.TextMuted,
+				Size_ = 11,
+				XAlign = Enum.TextXAlignment.Center,
+			});
+			Empty.TextSize = 11;
+		end
+
+		PaletteList.Visible = true;
+		PaletteCard.Size = UDim2.fromOffset(430, math.clamp(52 + shown * 28 + 14, 84, 262));
+	end
+
+	function WindowSignal:TogglePalette(forceOpen)
+		local open = (forceOpen == nil) and (not WindowSignal.PaletteOpen) or (forceOpen and true or false);
+		if open then
+			if not WindowFrame.Visible then return WindowSignal.PaletteOpen end;
+			WindowSignal.PaletteOpen = true;
+			PaletteGui.Visible = true;
+			paletteRefresh("");
+			pcall(function() PaletteInput:CaptureFocus() end);
+		elseif WindowSignal.PaletteOpen then
+			paletteClose();
+		end
+		return WindowSignal.PaletteOpen;
+	end
+
+	PaletteInput:GetPropertyChangedSignal("Text"):Connect(function()
+		if WindowSignal.PaletteOpen then paletteRefresh(PaletteInput.Text) end;
+	end);
+	PaletteInput.FocusLost:Connect(function(enter)
+		if not WindowSignal.PaletteOpen then return end;
+		if enter and paletteResults[1] then
+			paletteRun(paletteResults[1]);
+		else
+			paletteClose();
+		end
+	end);
+	PaletteGui.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 and not NeverZen:IsMouseOverFrame(PaletteCard) then
+			paletteClose();
+		end
+	end);
+	bind(Services.UserInputService.InputBegan, function(input, processed)
+		if destroyed then return end;
+		local ui = Services.UserInputService;
+		if input.KeyCode == Enum.KeyCode.K and (ui:IsKeyDown(Enum.KeyCode.LeftControl) or ui:IsKeyDown(Enum.KeyCode.RightControl)) then
+			WindowSignal:TogglePalette();
+		elseif input.KeyCode == Enum.KeyCode.Escape and WindowSignal.PaletteOpen then
+			paletteClose();
+		end
+	end);
+	Notch.MouseButton1Click:Connect(function()
+		WindowSignal:TogglePalette();
+	end);
+
 	local lastHeaderClick = 0;
 
 	bind(Header.InputBegan, function(input)
@@ -11777,6 +12120,7 @@ WindowSignal.SlideOutPage = slideOutPage;
 			closeAllPopups(nil);
 			hardClosePopups();
 			closeSettings();
+			if WindowSignal.PaletteOpen then WindowSignal:TogglePalette(false) end;
 			setSettingsButtonVisible(false);
 			syncParticles("closed");
 			WindowSignal.Closed = true;
