@@ -1,5 +1,5 @@
 --[[
-	NeverZen 2 · AURORAq
+	NeverZen 2 · AURORA
 	===================
 	A small, dependency-free Roblox UI library, written from scratch.
 
@@ -326,6 +326,7 @@ local function smoothstep(t)
 end
 
 function AURORA:Art(parent, options)
+	if self ~= AURORA then parent, options = self, parent end
 	options = options or {}
 	local color = options.Color or PALETTE.TextMuted
 	local baseTransparency = options.Transparency or 0.82
@@ -1931,7 +1932,16 @@ end
 -- ----------------------------------------------------------------------
 -- public surface
 -- ----------------------------------------------------------------------
+AURORA.new = function(config) return AURORA:Window(config) end
+AURORA.CreateWindow = AURORA.new
+-- `lib:Window(cfg)` is the documented call, but `lib.Window(cfg)` (a dot call,
+-- which passes no self) must not explode either: in that case the first
+-- argument is the config.
 function AURORA:Window(config)
+	if config == nil and self ~= AURORA then
+		config = self
+	end
+	if self ~= AURORA then self = AURORA end
 	local window = makeWindow(config)
 	table.insert(AURORA.Windows, window)
 	AURORA.Sound = AURORA.Sound or { Boot = AURORA.DefaultLoadSoundId, Volume = 0.5 }
@@ -1947,6 +1957,7 @@ function AURORA:Window(config)
 end
 
 function AURORA:Notify(config)
+	if self ~= AURORA then config = self end
 	config = config or {}
 	local message = config.Text or config.Message or ""
 	local title = config.Title or AURORA.Name
