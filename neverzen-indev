@@ -1,5 +1,4 @@
---4
-
+--5
 cloneref = cloneref or function(...) return ... end;
 cloenfunction = cloenfunction or function(...) return ... end;
 hookfunction = hookfunction or function(a,b) return a end;
@@ -4945,7 +4944,7 @@ function NeverZen.new(config)
 				BackgroundTransparency = 1,
 				BorderSizePixel = 0,
 				AnchorPoint = Vector2.new(1, 0),
-				Size = UDim2.new(1, 0, 0, 26),
+				Size = UDim2.new(1, 0, 0, 34),
 				ZIndex = 41,
 				ClipsDescendants = false,
 			});
@@ -4957,7 +4956,7 @@ function NeverZen.new(config)
 				BorderSizePixel = 0,
 				AnchorPoint = Vector2.new(1, 0),
 				Position = UDim2.new(1, 0, 0, 0),
-				Size = UDim2.new(0, 0, 0, 26),
+				Size = UDim2.new(0, 0, 0, 34),
 				AutomaticSize = Enum.AutomaticSize.X,
 				ZIndex = 41,
 				LayoutOrder = myOrder,
@@ -4967,10 +4966,11 @@ function NeverZen.new(config)
 			UI.stroke(TabButton, 0.86);
 			UI.new("UIPadding", {
 				Parent = TabButton,
-				PaddingRight = UDim.new(0, 12),
+				PaddingLeft = UDim.new(0, 2),
+				PaddingRight = UDim.new(0, 14),
 			});
 
-			local edgeItem = { height = 26, open = false, baseY = 0, wrap = SlideWrap };
+			local edgeItem = { height = 34, open = false, baseY = 0, wrap = SlideWrap };
 			local SlideIn = false;
 
 			local function hideOffset()
@@ -5049,10 +5049,10 @@ function NeverZen.new(config)
 			TabIcon.AnchorPoint = Vector2.new(0.5, 0.5);
 		end
 		if NavMode == "dossier" then
-			TabIcon.Size = UDim2.fromOffset(13, 13);
-			TabIcon.Position = UDim2.new(0, 9, 0.5, 0);
+			TabIcon.Size = UDim2.fromOffset(16, 16);
+			TabIcon.Position = UDim2.new(0, 11, 0.5, 0);
 			TabIcon.ImageColor3 = P.TextMuted;
-			ActiveBar.Size = UDim2.fromOffset(2, 14);
+			ActiveBar.Size = UDim2.fromOffset(2, 18);
 		end
 		TabIcon.ZIndex = 13;
 
@@ -5063,20 +5063,20 @@ function NeverZen.new(config)
 
 		local TabName = UI.text({
 			Parent = TabButton,
-			Position = (NavMode == "dossier") and UDim2.new(0, 27, 0.5, 0) or UDim2.new(0, 38, 0.5, 0),
+			Position = (NavMode == "dossier") and UDim2.new(0, 34, 0.5, 0) or UDim2.new(0, 38, 0.5, 0),
 			AnchorPoint = Vector2.new(0, 0.5),
-			Size = (NavMode == "dossier") and UDim2.new(1, -32, 0, 14) or UDim2.new(1, -50, 0, 18),
+			Size = (NavMode == "dossier") and UDim2.new(1, -40, 0, 18) or UDim2.new(1, -50, 0, 18),
 			Text = (NavMode == "dossier") and string.upper(tostring(config.Name)) or config.Name,
 			Color = P.TextDim,
-			Size_ = (NavMode == "dossier") and 9.5 or 13,
+			Size_ = (NavMode == "dossier") and 11.5 or 13,
 			Weight = FW.Medium,
 		});
-		TabName.TextSize = (NavMode == "dossier") and 9.5 or 13;
+		TabName.TextSize = (NavMode == "dossier") and 11.5 or 13;
 		TabName.ZIndex = 13;
 		if NavMode == "dossier" then
 			TabName.TextXAlignment = Enum.TextXAlignment.Left;
 			-- auto-width card: the label is offset-sized and grows with its text
-			TabName.Size = UDim2.new(0, 0, 0, 14);
+			TabName.Size = UDim2.new(0, 0, 0, 18);
 			TabName.AutomaticSize = Enum.AutomaticSize.X;
 		end
 
@@ -12251,7 +12251,7 @@ WindowSignal.SlideOutPage = slideOutPage;
 			local y = 0;
 			for _, item in ipairs(edgeItems) do
 				item.baseY = y;
-				y += (item.height or 26) + 6;
+				y += (item.height or 34) + 8;
 				if item.apply then item.apply() end;
 			end
 		end
