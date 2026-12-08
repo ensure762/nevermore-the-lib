@@ -1,4 +1,5 @@
---3
+--4
+
 cloneref = cloneref or function(...) return ... end;
 cloenfunction = cloenfunction or function(...) return ... end;
 hookfunction = hookfunction or function(a,b) return a end;
@@ -4918,86 +4919,108 @@ function NeverZen.new(config)
 		local pages = {};
 		local subtabButtons = {};
 
-		local TabButton = UI.new("Frame", {
+		local TabButton = (NavMode ~= "dossier") and UI.new("Frame", {
 			Name = NeverZen:RandomString(),
-			Parent = (NavMode == "dossier") and WindowSignal.EdgeList or TBSFrame,
+			Parent = TBSFrame,
 			BackgroundColor3 = P.White,
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
-			Size = UDim2.new(1, 0, 0, 34),
+			Size = UDim2.new(1, 0, 0, (NavMode == "rail") and 40 or 34),
 			ZIndex = 12,
 			LayoutOrder = myOrder,
 			ClipsDescendants = true,
-		});
-		UI.corner(TabButton, D.Radius.sm);
-		if NavMode == "rail" then
-			TabButton.Size = UDim2.new(1, 0, 0, 40);
-		elseif NavMode == "dossier" then
+		}) or nil;
+		if TabButton then
+			UI.corner(TabButton, D.Radius.sm);
+		end
+		if NavMode == "dossier" then
 			-- a dossier tab is a little card that hangs off the right edge and
 			-- slides out when hovered. it sizes itself to its own label.
-			TabButton.Size = UDim2.new(0, 0, 0, 26);
-			TabButton.AutomaticSize = Enum.AutomaticSize.X;
-			TabButton.ZIndex = 41;
-			TabButton.ClipsDescendants = false;
-			TabButton.BackgroundColor3 = P.SurfaceAlt;
-			TabButton.BackgroundTransparency = 0.78;
+			-- the card hangs off the right edge: 82% of it hides past the clip.
+			-- the wrapper stays put, only the card travels, so the edge column
+			-- never eats the pointer and a plain MouseLeave is enough to tuck it.
+			local SlideWrap = UI.new("Frame", {
+				Name = "SlideWrap",
+				Parent = WindowSignal.EdgeList,
+				BackgroundTransparency = 1,
+				BorderSizePixel = 0,
+				AnchorPoint = Vector2.new(1, 0),
+				Size = UDim2.new(1, 0, 0, 26),
+				ZIndex = 41,
+				ClipsDescendants = false,
+			});
+			TabButton = UI.new("Frame", {
+				Name = NeverZen:RandomString(),
+				Parent = SlideWrap,
+				BackgroundColor3 = P.SurfaceAlt,
+				BackgroundTransparency = 0.78,
+				BorderSizePixel = 0,
+				AnchorPoint = Vector2.new(1, 0),
+				Position = UDim2.new(1, 0, 0, 0),
+				Size = UDim2.new(0, 0, 0, 26),
+				AutomaticSize = Enum.AutomaticSize.X,
+				ZIndex = 41,
+				LayoutOrder = myOrder,
+				ClipsDescendants = false,
+			});
+			UI.corner(TabButton, D.Radius.sm);
 			UI.stroke(TabButton, 0.86);
 			UI.new("UIPadding", {
 				Parent = TabButton,
-				PaddingLeft = UDim.new(0, 0),
 				PaddingRight = UDim.new(0, 12),
-				PaddingTop = UDim.new(0, 0),
-				PaddingBottom = UDim.new(0, 0),
 			});
-			TabButton.AnchorPoint = Vector2.new(1, 0);
 
-			-- the card hangs off the right edge: 78% of it hides past the clip
-			local edgeItem = { height = 26, open = false, baseY = 0 };
+			local edgeItem = { height = 26, open = false, baseY = 0, wrap = SlideWrap };
 			local SlideIn = false;
 
 			local function hideOffset()
 				local width = (TabButton.AbsoluteSize and TabButton.AbsoluteSize.X) or 0;
 				if width <= 1 then width = 104 end
-				return math.max(math.floor(width * 0.78 + 0.5), 20);
+				return math.max(math.floor(width * 0.82 + 0.5), 22);
 			end
 
+			-- open = fully visible, closed = tucked behind the window edge
 			local function place(open, duration, bg)
+				SlideWrap.Position = UDim2.new(1, 0, 0, edgeItem.baseY or 0);
+				local x = open and 0 or hideOffset();
 				if duration == 0 then
-					TabButton.Position = UDim2.new(1, open and 0 or hideOffset(), 0, edgeItem.baseY or 0);
-					TabButton.BackgroundTransparency = bg or (open and 0.5 or 0.78);
+					TabButton.Position = UDim2.new(1, x, 0, 0);
+					TabButton.BackgroundTransparency = bg or (open and 0.5 or 0.8);
 					return;
 				end
 				UI.tween(TabButton, duration or 0.22, {
-					Position = UDim2.new(1, open and 0 or hideOffset(), 0, edgeItem.baseY or 0),
-					BackgroundTransparency = bg or (open and 0.5 or 0.78),
+					Position = UDim2.new(1, x, 0, 0),
+					BackgroundTransparency = bg or (open and 0.5 or 0.8),
 				}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out);
 			end
 
-			edgeItem.apply = function() place(edgeItem.open or SlideIn, 0) end;
+			edgeItem.apply = function() place(SlideIn, 0) end;
 			edgeItem.place = place;
 
 			-- the label decides the width, so re-tuck the card once it is measured
 			bind(TabButton:GetPropertyChangedSignal("AbsoluteSize"), function()
 				if destroyed then return end;
-				place(edgeItem.open or SlideIn, 0);
+				place(SlideIn, 0);
 			end);
 			if WindowSignal.EdgeAdd then
 				WindowSignal.EdgeAdd(edgeItem);
 			else
-				TabButton.Position = UDim2.new(1, 14, 0, 0);
+				SlideWrap.Position = UDim2.new(1, 0, 0, 0);
 			end
 
-			NeverZen:Hover(TabButton, function()
+			NeverZen:Hover(SlideWrap, function()
 				SlideIn = true;
-				place(true, 0.22);
+				place(true, 0.2);
 			end, function()
 				SlideIn = false;
-				if not TabFrame.Visible then place(false, 0.22) end
+				place(false, 0.24);
 			end);
 
 			WindowSignal.EdgeCards[TabButton] = { slide = function(active)
 				edgeItem.open = active and true or false;
-				place(active or SlideIn, 0.24, active and 0.36 or nil);
+				-- an active tab is only marked, never pinned out: the card tucks
+				-- itself back in as soon as the pointer leaves it
+				place(false, 0.3, edgeItem.open and 0.42 or 0.8);
 			end };
 		end
 
@@ -5026,8 +5049,10 @@ function NeverZen.new(config)
 			TabIcon.AnchorPoint = Vector2.new(0.5, 0.5);
 		end
 		if NavMode == "dossier" then
-			TabIcon.Size = UDim2.fromOffset(12, 12);
+			TabIcon.Size = UDim2.fromOffset(13, 13);
+			TabIcon.Position = UDim2.new(0, 9, 0.5, 0);
 			TabIcon.ImageColor3 = P.TextMuted;
+			ActiveBar.Size = UDim2.fromOffset(2, 14);
 		end
 		TabIcon.ZIndex = 13;
 
@@ -5038,7 +5063,7 @@ function NeverZen.new(config)
 
 		local TabName = UI.text({
 			Parent = TabButton,
-			Position = (NavMode == "dossier") and UDim2.new(0, 26, 0.5, 0) or UDim2.new(0, 38, 0.5, 0),
+			Position = (NavMode == "dossier") and UDim2.new(0, 27, 0.5, 0) or UDim2.new(0, 38, 0.5, 0),
 			AnchorPoint = Vector2.new(0, 0.5),
 			Size = (NavMode == "dossier") and UDim2.new(1, -32, 0, 14) or UDim2.new(1, -50, 0, 18),
 			Text = (NavMode == "dossier") and string.upper(tostring(config.Name)) or config.Name,
@@ -11575,7 +11600,7 @@ WindowSignal.SlideOutPage = slideOutPage;
 			if NavMode == "dossier" then
 				-- edge tabs stay put; the body compresses to the collapsed width
 				if WindowSignal.EdgeList then
-					UI.tween(WindowSignal.EdgeList, 0.3, { Position = UDim2.new(1, 0, 0, HeaderH + 34) });
+					UI.tween(WindowSignal.EdgeList, 0.3, { Position = UDim2.new(1, 0, 0, HeaderH + 22) });
 				end
 			elseif NavMode == "rail" then
 				-- the icon rail stays: collapsed, only the icons are left
@@ -12211,8 +12236,8 @@ WindowSignal.SlideOutPage = slideOutPage;
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
 			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.new(1, 0, 0, HeaderH + 34),
-			Size = UDim2.new(0, 180, 1, -(HeaderH + 92)),
+			Position = UDim2.new(1, 0, 0, HeaderH + 22),
+			Size = UDim2.new(0, 180, 1, -(HeaderH + 40)),
 			ClipsDescendants = false,
 			ZIndex = 40,
 		});
@@ -12235,77 +12260,9 @@ WindowSignal.SlideOutPage = slideOutPage;
 			WindowSignal.EdgeRelayout();
 		end
 
-		-- hairline + scroll track with notches, exactly like the mockup
-		local EdgeLine = UI.new("Frame", {
-			Name = "EdgeLine",
-			Parent = WindowFrame,
-			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.new(1, -7, 0, HeaderH),
-			Size = UDim2.new(0, 1, 1, -(HeaderH + 70)),
-			BackgroundColor3 = P.Line,
-			BackgroundTransparency = 0.9,
-			BorderSizePixel = 0,
-			ZIndex = 30,
-		});
-
-		local EdgeThumb = UI.new("Frame", {
-			Name = "EdgeThumb",
-			Parent = WindowFrame,
-			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.new(1, -9, 0, HeaderH),
-			Size = UDim2.fromOffset(11, 26),
-			BackgroundColor3 = P.White,
-			BackgroundTransparency = 0.12,
-			BorderSizePixel = 0,
-			ZIndex = 33,
-		});
-		UI.corner(EdgeThumb, 2);
-		WindowSignal.EdgeThumb = EdgeThumb;
-
-		local EdgeMarks = {};
-		for i = 1, 4 do
-			local mark = UI.new("Frame", {
-				Name = "EdgeMark" .. i,
-				Parent = WindowFrame,
-				AnchorPoint = Vector2.new(1, 0),
-				Position = UDim2.new(1, -10, 0, HeaderH),
-				Size = UDim2.fromOffset(6, 1),
-				BackgroundColor3 = P.Line,
-				BackgroundTransparency = 0.7,
-				BorderSizePixel = 0,
-				ZIndex = 31,
-			});
-			table.insert(EdgeMarks, mark);
-		end
-
-		-- the thumb follows the current page; marks split the track into pages
-		local function syncThumb()
-			local tabs = (WindowSignal.SelectedTab and WindowSignal.SelectedTab.Tabs) or {};
-			local total = math.max(#tabs, 1);
-			local index = 1;
-			if WindowSignal.CurrentPage then
-				for i, entry in ipairs(tabs) do
-					if entry.page == WindowSignal.CurrentPage then index = i break end
-				end
-			end
-			local frameSize = WindowFrame.AbsoluteSize;
-			local trackTop = HeaderH;
-			local trackH = math.max(frameSize.Y - HeaderH - 70, 1);
-			local span = math.max(trackH - 26, 0);
-			local ratio = (total > 1) and ((index - 1) / (total - 1)) or 0;
-			local y = math.floor(trackTop + ratio * span + 0.5);
-			UI.tween(EdgeThumb, 0.26, { Position = UDim2.new(1, -9, 0, y) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out);
-			for i, mark in ipairs(EdgeMarks) do
-				if total > 1 and i <= total - 1 then
-					local my = math.floor(trackTop + (i / total) * trackH + 0.5);
-					mark.Visible = true;
-					mark.Position = UDim2.new(1, -10, 0, my);
-				else
-					mark.Visible = false;
-				end
-			end
-		end
-		WindowSignal.SyncEdgeThumb = syncThumb;
+		-- no second scrollbar on the edge: the page draws its own, and a white
+		-- block there only read as a stray square in the top-right corner
+		WindowSignal.SyncEdgeThumb = function() end;
 	end
 
 	local lastHeaderClick = 0;
