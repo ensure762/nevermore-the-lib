@@ -1,4 +1,4 @@
---2
+--3
 cloneref = cloneref or function(...) return ... end;
 cloenfunction = cloenfunction or function(...) return ... end;
 hookfunction = hookfunction or function(a,b) return a end;
@@ -25,7 +25,7 @@ NeverZen.Defaults = {
 	ArtParallax = 8,        -- px the plate drifts with the mouse
 	ArtPeriod = 9,          -- seconds per shimmer sweep
 	ArtBand = 0.45,         -- how tall the band of light is
-	Sidebar = "panel",       -- "panel" (196px list) or "rail" (58px icons + tooltips)
+	Sidebar = "dossier",     -- "dossier" (edge tabs), "rail" (58px icons), "panel" (196px list)
 	Sound = true,
 	SoundVolume = 0.5,
 };
@@ -3993,9 +3993,13 @@ function NeverZen.new(config)
 		Size_ = 13,
 		Weight = FW.Medium,
 	});
-	TabSubtitle.TextSize = 13;
+	TabSubtitle.TextSize = (NavMode == "dossier") and 10.5 or 13;
 	TabSubtitle.AutomaticSize = Enum.AutomaticSize.X;
 	TabSubtitle.ZIndex = 21;
+	if NavMode == "dossier" then
+		TabSubtitle.Font = Enum.Font.Code;
+		TabSubtitle.TextColor3 = P.TextMuted;
+	end
 
 	local function layoutBrand()
 		local brandWidth = BrandText.AbsoluteSize.X;
@@ -4177,6 +4181,10 @@ function NeverZen.new(config)
 	});
 	UI.corner(SearchFrame, D.Radius.sm);
 	local SearchStroke = UI.stroke(SearchFrame, 0.88);
+	if NavMode == "dossier" then
+		-- the dossier top is only the wordmark, the typed subtitle and the buttons
+		SearchFrame.Visible = false;
+	end
 
 	local SearchIcon = UI.image({
 		Parent = SearchFrame,
@@ -4576,10 +4584,14 @@ function NeverZen.new(config)
 	});
 	table.insert(WindowSignal.FrameMemory.LineColor, HeaderLine);
 
-	-- "rail" navigation: a 58px icon column instead of the 196px panel.
-	-- config.Sidebar = "panel" (default) or "rail".
-	local NavMode = (config.Sidebar == "rail" or config.Rail == true) and "rail" or "panel";
-	local SidebarW = (NavMode == "rail") and 58 or D.SidebarW;
+	-- navigation modes:
+	--   "dossier" (default) - no sidebar at all, tabs live on the window's right edge
+	--   "rail"              - 58px icon column
+	--   "panel"             - the classic 196px list
+	local NavMode = config.Sidebar or config.Nav;
+	if NavMode == nil then NavMode = config.Rail and "rail" or "dossier" end
+	if NavMode ~= "rail" and NavMode ~= "panel" then NavMode = "dossier" end
+	local SidebarW = (NavMode == "rail") and 58 or ((NavMode == "panel") and D.SidebarW or 0);
 	WindowSignal.NavMode = NavMode;
 
 	local Body = UI.new("Frame", {
@@ -4599,6 +4611,7 @@ function NeverZen.new(config)
 		BorderSizePixel = 0,
 		Size = UDim2.fromOffset(SidebarW, 0),
 		ZIndex = 10,
+		Visible = NavMode ~= "dossier",
 	});
 	Sidebar.Size = UDim2.new(0, SidebarW, 1, 0);
 	if NavMode == "rail" then
@@ -4645,6 +4658,10 @@ function NeverZen.new(config)
 	UI.padding(TBSFrame, 2, 10, 2, 10);
 	local TabListLayout = UI.list(TBSFrame, { Padding = UDim.new(0, 3) });
 
+	-- dossier: the tab rows are mirrored into this edge column instead
+	WindowSignal.EdgeList = WindowSignal.EdgeList or {};
+	WindowSignal.EdgeCards = {};
+
 	local TabCursor = UI.new("Frame", {
 		Name = "TabCursor",
 		Parent = Sidebar,
@@ -4660,6 +4677,10 @@ function NeverZen.new(config)
 
 	local tabCursorTarget = nil;
 	local function moveTabCursor(button, instant)
+		if NavMode == "dossier" then
+			TabCursor.Visible = false;
+			return;
+		end
 		if not button or not button.Parent then
 			TabCursor.Visible = false;
 			return;
@@ -4699,16 +4720,21 @@ function NeverZen.new(config)
 	bind(TBSFrame:GetPropertyChangedSignal("CanvasPosition"), function() refreshTabCursor(true) end);
 	bind(TBSFrame:GetPropertyChangedSignal("AbsoluteSize"), function() refreshTabCursor(true) end);
 
+	local FooterParent = (NavMode == "dossier") and WindowFrame or Sidebar;
 	local Footer = UI.new("Frame", {
 		Name = "Footer",
-		Parent = Sidebar,
+		Parent = FooterParent,
 		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 0, 1, 0),
+		Position = (NavMode == "dossier") and UDim2.new(0, 14, 1, -6) or UDim2.new(0, 0, 1, 0),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		Size = UDim2.new(1, 0, 0, 64),
-		ZIndex = 11,
+		Size = (NavMode == "dossier") and UDim2.new(0, 210, 0, 46) or UDim2.new(1, 0, 0, 64),
+		ZIndex = 20,
 	});
+
+	if NavMode == "dossier" then
+		Footer.Visible = false;
+	end
 
 	local FooterLine = UI.new("Frame", {
 		Parent = Footer,
@@ -4728,8 +4754,8 @@ function NeverZen.new(config)
 		BackgroundTransparency = 0,
 		BorderSizePixel = 0,
 		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 12, 0.5, 6),
-		Size = UDim2.fromOffset(28, 28),
+		Position = (NavMode == "dossier") and UDim2.new(0, 2, 0.5, 0) or UDim2.new(0, 12, 0.5, 6),
+		Size = (NavMode == "dossier") and UDim2.fromOffset(24, 24) or UDim2.fromOffset(28, 28),
 		Image = "",
 		ZIndex = 12,
 	});
@@ -4741,9 +4767,9 @@ function NeverZen.new(config)
 
 	local UsernameText = UI.text({
 		Parent = Footer,
-		Position = UDim2.new(0, 48, 0.5, 6),
+		Position = (NavMode == "dossier") and UDim2.new(0, 34, 0.5, 0) or UDim2.new(0, 48, 0.5, 6),
 		AnchorPoint = Vector2.new(0, 0.5),
-		Size = UDim2.new(1, -60, 0, 28),
+		Size = (NavMode == "dossier") and UDim2.new(1, -40, 0, 24) or UDim2.new(1, -60, 0, 28),
 		Text = string.sub(LocalPlayer.DisplayName, 1, math.round(#LocalPlayer.DisplayName / 2)) .. string.rep("*", math.round(#LocalPlayer.DisplayName / 2)),
 		Color = P.TextSoft,
 		Size_ = 12.5,
@@ -4829,7 +4855,9 @@ function NeverZen.new(config)
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		Position = UDim2.fromOffset(SidebarW, 0),
-		Size = UDim2.new(1, -SidebarW, 1, 0),
+		Size = (NavMode == "dossier")
+			and UDim2.new(1, -56, 1, 0)
+			or UDim2.new(1, -SidebarW, 1, 0),
 		ClipsDescendants = true,
 		ZIndex = 10,
 	});
@@ -4892,7 +4920,7 @@ function NeverZen.new(config)
 
 		local TabButton = UI.new("Frame", {
 			Name = NeverZen:RandomString(),
-			Parent = TBSFrame,
+			Parent = (NavMode == "dossier") and WindowSignal.EdgeList or TBSFrame,
 			BackgroundColor3 = P.White,
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
@@ -4904,6 +4932,73 @@ function NeverZen.new(config)
 		UI.corner(TabButton, D.Radius.sm);
 		if NavMode == "rail" then
 			TabButton.Size = UDim2.new(1, 0, 0, 40);
+		elseif NavMode == "dossier" then
+			-- a dossier tab is a little card that hangs off the right edge and
+			-- slides out when hovered. it sizes itself to its own label.
+			TabButton.Size = UDim2.new(0, 0, 0, 26);
+			TabButton.AutomaticSize = Enum.AutomaticSize.X;
+			TabButton.ZIndex = 41;
+			TabButton.ClipsDescendants = false;
+			TabButton.BackgroundColor3 = P.SurfaceAlt;
+			TabButton.BackgroundTransparency = 0.78;
+			UI.stroke(TabButton, 0.86);
+			UI.new("UIPadding", {
+				Parent = TabButton,
+				PaddingLeft = UDim.new(0, 0),
+				PaddingRight = UDim.new(0, 12),
+				PaddingTop = UDim.new(0, 0),
+				PaddingBottom = UDim.new(0, 0),
+			});
+			TabButton.AnchorPoint = Vector2.new(1, 0);
+
+			-- the card hangs off the right edge: 78% of it hides past the clip
+			local edgeItem = { height = 26, open = false, baseY = 0 };
+			local SlideIn = false;
+
+			local function hideOffset()
+				local width = (TabButton.AbsoluteSize and TabButton.AbsoluteSize.X) or 0;
+				if width <= 1 then width = 104 end
+				return math.max(math.floor(width * 0.78 + 0.5), 20);
+			end
+
+			local function place(open, duration, bg)
+				if duration == 0 then
+					TabButton.Position = UDim2.new(1, open and 0 or hideOffset(), 0, edgeItem.baseY or 0);
+					TabButton.BackgroundTransparency = bg or (open and 0.5 or 0.78);
+					return;
+				end
+				UI.tween(TabButton, duration or 0.22, {
+					Position = UDim2.new(1, open and 0 or hideOffset(), 0, edgeItem.baseY or 0),
+					BackgroundTransparency = bg or (open and 0.5 or 0.78),
+				}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out);
+			end
+
+			edgeItem.apply = function() place(edgeItem.open or SlideIn, 0) end;
+			edgeItem.place = place;
+
+			-- the label decides the width, so re-tuck the card once it is measured
+			bind(TabButton:GetPropertyChangedSignal("AbsoluteSize"), function()
+				if destroyed then return end;
+				place(edgeItem.open or SlideIn, 0);
+			end);
+			if WindowSignal.EdgeAdd then
+				WindowSignal.EdgeAdd(edgeItem);
+			else
+				TabButton.Position = UDim2.new(1, 14, 0, 0);
+			end
+
+			NeverZen:Hover(TabButton, function()
+				SlideIn = true;
+				place(true, 0.22);
+			end, function()
+				SlideIn = false;
+				if not TabFrame.Visible then place(false, 0.22) end
+			end);
+
+			WindowSignal.EdgeCards[TabButton] = { slide = function(active)
+				edgeItem.open = active and true or false;
+				place(active or SlideIn, 0.24, active and 0.36 or nil);
+			end };
 		end
 
 		local ActiveBar = UI.new("Frame", {
@@ -4913,7 +5008,7 @@ function NeverZen.new(config)
 			BackgroundColor3 = P.Accent,
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
-			Size = UDim2.fromOffset(2, 16),
+			Size = UDim2.fromOffset(2, (NavMode == "dossier") and 12 or 16),
 			ZIndex = 14,
 		});
 		UI.pill(ActiveBar);
@@ -4925,10 +5020,14 @@ function NeverZen.new(config)
 			Size = UDim2.fromOffset(16, 16),
 			Position = (NavMode == "rail")
 				and UDim2.new(0.5, 0, 0.5, 0)
-				or UDim2.new(0, 12, 0.5, 0),
+				or ((NavMode == "dossier") and UDim2.new(0, 8, 0.5, 0) or UDim2.new(0, 12, 0.5, 0)),
 		});
 		if NavMode == "rail" then
 			TabIcon.AnchorPoint = Vector2.new(0.5, 0.5);
+		end
+		if NavMode == "dossier" then
+			TabIcon.Size = UDim2.fromOffset(12, 12);
+			TabIcon.ImageColor3 = P.TextMuted;
 		end
 		TabIcon.ZIndex = 13;
 
@@ -4939,16 +5038,22 @@ function NeverZen.new(config)
 
 		local TabName = UI.text({
 			Parent = TabButton,
-			Position = UDim2.new(0, 38, 0.5, 0),
+			Position = (NavMode == "dossier") and UDim2.new(0, 26, 0.5, 0) or UDim2.new(0, 38, 0.5, 0),
 			AnchorPoint = Vector2.new(0, 0.5),
-			Size = UDim2.new(1, -50, 0, 18),
-			Text = config.Name,
+			Size = (NavMode == "dossier") and UDim2.new(1, -32, 0, 14) or UDim2.new(1, -50, 0, 18),
+			Text = (NavMode == "dossier") and string.upper(tostring(config.Name)) or config.Name,
 			Color = P.TextDim,
-			Size_ = 13,
+			Size_ = (NavMode == "dossier") and 9.5 or 13,
 			Weight = FW.Medium,
 		});
-		TabName.TextSize = 13;
+		TabName.TextSize = (NavMode == "dossier") and 9.5 or 13;
 		TabName.ZIndex = 13;
+		if NavMode == "dossier" then
+			TabName.TextXAlignment = Enum.TextXAlignment.Left;
+			-- auto-width card: the label is offset-sized and grows with its text
+			TabName.Size = UDim2.new(0, 0, 0, 14);
+			TabName.AutomaticSize = Enum.AutomaticSize.X;
+		end
 
 		if NavMode == "rail" then
 			-- icon-only: the label would not fit 58px, so it becomes a hover tooltip
@@ -4977,7 +5082,7 @@ function NeverZen.new(config)
 			UI.corner(TipBg, D.Radius.sm);
 			UI.stroke(TipBg, 0.85);
 			RailTip.ZIndex = 420;
-			WindowSignal:RegisterInstance("RailTip", function() RailTip:Destroy() end);
+			NeverZen:RegisterInstance("RailTip", function() RailTip:Destroy() end);
 			NeverZen:Hover(TabButton, function()
 				if not TabButton.Parent then return end;
 				local abs = TabButton.AbsolutePosition;
@@ -4988,7 +5093,7 @@ function NeverZen.new(config)
 			end);
 		end
 
-		if config.New then
+		if config.New and NavMode ~= "dossier" then
 			local NewBadge = UI.text({
 				Parent = TabButton,
 				AnchorPoint = Vector2.new(1, 0.5),
@@ -9109,12 +9214,23 @@ WindowSignal.SlideOutPage = slideOutPage;
 				TabFrame.Visible = false;
 			end
 
-			UI.tween(TabButton, 0.24, {
-				BackgroundTransparency = value and 0.92 or 1,
-			}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out);
-			UI.tween(ActiveBar, 0.2, {
-				BackgroundTransparency = 1,
-			}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out);
+			if NavMode == "dossier" then
+				local card = WindowSignal.EdgeCards[TabButton];
+				if card and card.slide then card.slide(value) end
+				UI.tween(TabButton, 0.24, {
+					BackgroundTransparency = value and 0.3 or 0.75,
+				}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out);
+				UI.tween(ActiveBar, 0.2, {
+					BackgroundTransparency = value and 0.2 or 1,
+				}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out);
+			else
+				UI.tween(TabButton, 0.24, {
+					BackgroundTransparency = value and 0.92 or 1,
+				}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out);
+				UI.tween(ActiveBar, 0.2, {
+					BackgroundTransparency = 1,
+				}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out);
+			end
 			UI.tween(TabIcon, 0.26, {
 				ImageColor3 = value and P.Text or P.TextMuted,
 			}, Enum.EasingStyle.Quint, Enum.EasingDirection.Out);
@@ -9128,6 +9244,8 @@ WindowSignal.SlideOutPage = slideOutPage;
 				TabSubtitle.Text = config.Name;
 
 				local target = currentPage or defaultPage;
+				WindowSignal.CurrentPage = target;
+				if WindowSignal.SyncEdgeThumb then task.defer(WindowSignal.SyncEdgeThumb) end;
 				for _, p in ipairs(pages) do
 					setPage(p.page, p.page == target);
 				end
@@ -9176,22 +9294,35 @@ WindowSignal.SlideOutPage = slideOutPage;
 			if destroyed then return end;
 			WindowSignal:SelectTab(TabIden);
 		end);
-		input.MouseEnter:Connect(function()
-			if NavMode ~= "rail" then
-				UI.tween(TabIcon, 0.16, { Position = UDim2.new(0, 14, 0.5, 0) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out);
-			end
-			if TabFrame.Visible then return end;
-			UI.tween(TabName, 0.14, { TextColor3 = P.TextSoft });
-			UI.tween(TabButton, 0.14, { BackgroundTransparency = 0.96 });
-		end);
-		input.MouseLeave:Connect(function()
-			if NavMode ~= "rail" then
-				UI.tween(TabIcon, 0.18, { Position = UDim2.new(0, 12, 0.5, 0) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out);
-			end
-			if TabFrame.Visible then return end;
-			UI.tween(TabName, 0.16, { TextColor3 = P.TextDim });
-			UI.tween(TabButton, 0.16, { BackgroundTransparency = 1 });
-		end);
+		if NavMode ~= "dossier" then
+			input.MouseEnter:Connect(function()
+				if NavMode ~= "rail" then
+					UI.tween(TabIcon, 0.16, { Position = UDim2.new(0, 14, 0.5, 0) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out);
+				end
+				if TabFrame.Visible then return end;
+				UI.tween(TabName, 0.14, { TextColor3 = P.TextSoft });
+				UI.tween(TabButton, 0.14, { BackgroundTransparency = 0.96 });
+			end);
+			input.MouseLeave:Connect(function()
+				if NavMode ~= "rail" then
+					UI.tween(TabIcon, 0.18, { Position = UDim2.new(0, 12, 0.5, 0) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out);
+				end
+				if TabFrame.Visible then return end;
+				UI.tween(TabName, 0.16, { TextColor3 = P.TextDim });
+				UI.tween(TabButton, 0.16, { BackgroundTransparency = 1 });
+			end);
+		else
+			-- dossier: hovering only brightens the label, the card itself slides
+			input.MouseEnter:Connect(function()
+				UI.tween(TabName, 0.14, { TextColor3 = P.Text });
+				UI.tween(TabIcon, 0.14, { ImageColor3 = P.TextSoft });
+			end);
+			input.MouseLeave:Connect(function()
+				if TabFrame.Visible then return end;
+				UI.tween(TabName, 0.16, { TextColor3 = P.TextDim });
+				UI.tween(TabIcon, 0.16, { ImageColor3 = P.TextMuted });
+			end);
+		end
 
 		table.insert(WindowSignal.Tabs, TabIden);
 
@@ -10747,10 +10878,11 @@ WindowSignal.SlideOutPage = slideOutPage;
 	end, ArtBlock, "%", "move-horizontal");
 
 	local NavRow, NavValue = settingsRow("layout", "Navigation", InterfaceBlock);
-	NavValue.Text = (NavMode == "rail") and "Rail" or "Panel";
+	NavValue.Text = (NavMode == "dossier") and "Dossier" or ((NavMode == "rail") and "Rail" or "Panel");
 	NeverZen:NewInput(NavRow, function()
 		if destroyed then return end;
-		local nextMode = (WindowSignal.NavMode == "rail") and "panel" or "rail";
+		local nextMode = "rail";
+		if WindowSignal.NavMode == "rail" then nextMode = "panel" elseif WindowSignal.NavMode == "panel" then nextMode = "dossier" end
 		local Notif = NeverZen:CreateNotifier();
 		Notif:new("Navigation", "Set Sidebar = \"" .. nextMode .. "\" and reopen the menu.", 4);
 	end);
@@ -11391,7 +11523,7 @@ WindowSignal.SlideOutPage = slideOutPage;
 
 	local BodyVisible = true;
 
-	local MIN_WIDTH = 210;
+	local MIN_WIDTH = (NavMode == "dossier") and 250 or 210;
 	local MIN_HEIGHT = HeaderH;
 
 	local TweenService_ = TweenService;
@@ -11440,7 +11572,12 @@ WindowSignal.SlideOutPage = slideOutPage;
 			BodyVisible = false;
 			pcall(function() MinIcon.Image = NeverZen:GetIcon("plus") end);
 
-			if NavMode == "rail" then
+			if NavMode == "dossier" then
+				-- edge tabs stay put; the body compresses to the collapsed width
+				if WindowSignal.EdgeList then
+					UI.tween(WindowSignal.EdgeList, 0.3, { Position = UDim2.new(1, 0, 0, HeaderH + 34) });
+				end
+			elseif NavMode == "rail" then
 				-- the icon rail stays: collapsed, only the icons are left
 				UI.tw(Sidebar, TweenInfo.new(0.5, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut), {
 					Position = UDim2.new(0, 0, 0, 0),
@@ -11483,12 +11620,15 @@ WindowSignal.SlideOutPage = slideOutPage;
 			BodyVisible = true;
 			pcall(function() MinIcon.Image = NeverZen:GetIcon("minus") end);
 
-			UI.tw(Sidebar, TweenInfo.new(0.7, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut), {
-				Position = UDim2.new(0, 0, 0, 0),
-			}):Play();
+			if NavMode ~= "dossier" then
+				UI.tw(Sidebar, TweenInfo.new(0.7, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut), {
+					Position = UDim2.new(0, 0, 0, 0),
+				}):Play();
+			end
 
 			UI.tw(TabWin, TweenInfo.new(0.8, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut), {
 				Position = UDim2.fromOffset(SidebarW, 0),
+				Size = (NavMode == "dossier") and UDim2.new(1, -56, 1, 0) or UDim2.new(1, -SidebarW, 1, 0),
 			}):Play();
 
 			UI.tw(SearchFrame, TweenInfo.new(0.6, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut), {
@@ -11578,6 +11718,7 @@ WindowSignal.SlideOutPage = slideOutPage;
 
 	bind(WindowFrame:GetPropertyChangedSignal("AbsoluteSize"), function()
 		for _, apply in ipairs(tabLayouts) do apply(); end;
+		if WindowSignal.SyncEdgeThumb then task.defer(WindowSignal.SyncEdgeThumb) end;
 		WindowSignal:UpdatePopups();
 		if WindowSignal.SelectedTab and WindowSignal.SelectedTab.target then
 			WindowSignal.MoveTabCursor(WindowSignal.SelectedTab.target, true);
@@ -12061,6 +12202,111 @@ WindowSignal.SlideOutPage = slideOutPage;
 	Notch.MouseButton1Click:Connect(function()
 		WindowSignal:TogglePalette();
 	end);
+
+	-- dossier chrome: the edge column the tab cards hang from (built before them)
+	if NavMode == "dossier" then
+		local Edge = UI.new("Frame", {
+			Name = "EdgeTabs",
+			Parent = WindowFrame,
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, 0, 0, HeaderH + 34),
+			Size = UDim2.new(0, 180, 1, -(HeaderH + 92)),
+			ClipsDescendants = false,
+			ZIndex = 40,
+		});
+		WindowSignal.EdgeList = Edge;
+		WindowSignal.EdgeCards = WindowSignal.EdgeCards or {};
+
+		-- a list layout would overwrite the slide, so the cards are stacked by hand
+		local edgeItems = {};
+		WindowSignal.EdgeStack = edgeItems;
+		function WindowSignal.EdgeRelayout()
+			local y = 0;
+			for _, item in ipairs(edgeItems) do
+				item.baseY = y;
+				y += (item.height or 26) + 6;
+				if item.apply then item.apply() end;
+			end
+		end
+		function WindowSignal.EdgeAdd(item)
+			table.insert(edgeItems, item);
+			WindowSignal.EdgeRelayout();
+		end
+
+		-- hairline + scroll track with notches, exactly like the mockup
+		local EdgeLine = UI.new("Frame", {
+			Name = "EdgeLine",
+			Parent = WindowFrame,
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -7, 0, HeaderH),
+			Size = UDim2.new(0, 1, 1, -(HeaderH + 70)),
+			BackgroundColor3 = P.Line,
+			BackgroundTransparency = 0.9,
+			BorderSizePixel = 0,
+			ZIndex = 30,
+		});
+
+		local EdgeThumb = UI.new("Frame", {
+			Name = "EdgeThumb",
+			Parent = WindowFrame,
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -9, 0, HeaderH),
+			Size = UDim2.fromOffset(11, 26),
+			BackgroundColor3 = P.White,
+			BackgroundTransparency = 0.12,
+			BorderSizePixel = 0,
+			ZIndex = 33,
+		});
+		UI.corner(EdgeThumb, 2);
+		WindowSignal.EdgeThumb = EdgeThumb;
+
+		local EdgeMarks = {};
+		for i = 1, 4 do
+			local mark = UI.new("Frame", {
+				Name = "EdgeMark" .. i,
+				Parent = WindowFrame,
+				AnchorPoint = Vector2.new(1, 0),
+				Position = UDim2.new(1, -10, 0, HeaderH),
+				Size = UDim2.fromOffset(6, 1),
+				BackgroundColor3 = P.Line,
+				BackgroundTransparency = 0.7,
+				BorderSizePixel = 0,
+				ZIndex = 31,
+			});
+			table.insert(EdgeMarks, mark);
+		end
+
+		-- the thumb follows the current page; marks split the track into pages
+		local function syncThumb()
+			local tabs = (WindowSignal.SelectedTab and WindowSignal.SelectedTab.Tabs) or {};
+			local total = math.max(#tabs, 1);
+			local index = 1;
+			if WindowSignal.CurrentPage then
+				for i, entry in ipairs(tabs) do
+					if entry.page == WindowSignal.CurrentPage then index = i break end
+				end
+			end
+			local frameSize = WindowFrame.AbsoluteSize;
+			local trackTop = HeaderH;
+			local trackH = math.max(frameSize.Y - HeaderH - 70, 1);
+			local span = math.max(trackH - 26, 0);
+			local ratio = (total > 1) and ((index - 1) / (total - 1)) or 0;
+			local y = math.floor(trackTop + ratio * span + 0.5);
+			UI.tween(EdgeThumb, 0.26, { Position = UDim2.new(1, -9, 0, y) }, Enum.EasingStyle.Quint, Enum.EasingDirection.Out);
+			for i, mark in ipairs(EdgeMarks) do
+				if total > 1 and i <= total - 1 then
+					local my = math.floor(trackTop + (i / total) * trackH + 0.5);
+					mark.Visible = true;
+					mark.Position = UDim2.new(1, -10, 0, my);
+				else
+					mark.Visible = false;
+				end
+			end
+		end
+		WindowSignal.SyncEdgeThumb = syncThumb;
+	end
 
 	local lastHeaderClick = 0;
 
