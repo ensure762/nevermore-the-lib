@@ -1,5 +1,5 @@
 --[[
-	NeverZen 2 · AURORA
+	NeverZen 2 · AURORAq
 	===================
 	A small, dependency-free Roblox UI library, written from scratch.
 
@@ -295,6 +295,9 @@ AURORA.Sound = {
 	Boot = "rbxassetid://86772807813718",
 	Volume = 0.5,
 }
+
+AURORA.DefaultLoadSoundId = AURORA.Sound.Boot
+AURORA.LoadSoundEnabled = true
 
 function AURORA:PlaySound(soundId, volume)
 	if not soundId or soundId == "" then return nil end
@@ -1931,8 +1934,14 @@ end
 function AURORA:Window(config)
 	local window = makeWindow(config)
 	table.insert(AURORA.Windows, window)
-	if AURORA.Sound.Boot and (config == nil or config.Sound ~= false) then
-		pcall(function() AURORA:PlaySound(AURORA.Sound.Boot, AURORA.Sound.Volume) end)
+	AURORA.Sound = AURORA.Sound or { Boot = AURORA.DefaultLoadSoundId, Volume = 0.5 }
+	local soundConfig = config or {}
+	local bootId = soundConfig.LoadSound
+	if bootId == nil then bootId = (AURORA.Sound or {}).Boot end
+	if bootId and soundConfig.Sound ~= false then
+		pcall(function()
+			AURORA:PlaySound(bootId, soundConfig.SoundVolume or (AURORA.Sound or {}).Volume)
+		end)
 	end
 	return window
 end
@@ -2016,5 +2025,11 @@ function AURORA:Notify(config)
 
 	return card
 end
+
+-- The library is returned as a table, but calling it is a no-op that hands the
+-- table back: `loadstring(src)()` and `loadstring(src)()()` both give you Aurora.
+setmetatable(AURORA, {
+	__call = function(self) return self end,
+})
 
 return AURORA
