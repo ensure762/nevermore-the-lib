@@ -1,5 +1,5 @@
 --[[
-	NeverZen 2 · AURORA1
+	NeverZen 2 · AURORA
 	===================
 	A small, dependency-free Roblox UI library, written from scratch.
 
@@ -23,7 +23,7 @@
 		aim:Paragraph({ Name = "Info", Text = "hold right mouse to lock" })
 ]]
 
-local AURORA = { Version = "2.1.1", Name = "Aurora", Windows = {} }
+local AURORA = { Version = "2.2.0", Name = "Aurora", Windows = {} }
 
 -- ----------------------------------------------------------------------
 -- services
@@ -70,14 +70,40 @@ local PALETTE = {
 }
 
 local R = { xs = 5, sm = 7, md = 9, lg = 13, pill = 999 }
-local S = { pad = 12, gap = 10, row = 34, header = 54, card = 10, edge = 184 }
+local S = {
+	pad = 14,
+	gap = 10,
+	row = 40,        -- one control row
+	rowTall = 58,    -- slider: caption + bar
+	header = 56,     -- toolbar (wordmark + buttons)
+	title = 64,      -- title strip (title, subtitle, tabs)
+	tabs = 44,       -- tab row inside the title strip
+	card = 10,
+	edge = 184,
+}
 
--- One family, three weights. The plate keeps the monospace face so the ASCII
--- art stays on a grid; every bit of chrome uses the sans face.
+-- Two families with a job each:
+--   TITLE  - the wordmark, the tab labels: geometric, wide, unmistakable
+--   UI     - everything readable: labels, values, descriptions
+--   MONO   - the plate and small technical notes only
 local FONT = {
+	Title = Enum.Font.MontserratBold,
+	TitleSoft = Enum.Font.MontserratMedium,
 	UI = Enum.Font.Gotham,
 	UIBold = Enum.Font.GothamBold,
+	UIBlack = Enum.Font.GothamBlack,
 	Mono = Enum.Font.Code,
+}
+
+-- fixed type scale: rows never guess a size, they pick a step
+local TYPE = {
+	Title = 15,      -- wordmark
+	Tab = 12.5,      -- tab labels
+	Section = 10,    -- section captions (tracked caps)
+	Label = 12.5,    -- control names
+	Value = 11.5,    -- numbers, suffixes
+	Note = 11,       -- descriptions
+	Micro = 10,      -- counters, hints
 }
 
 -- `TweenService` is the local name for the service (defined above); this
@@ -532,30 +558,39 @@ local function row(section, height, order)
 	return frame
 end
 
-local function rowText(frame, name, description)
-	local offset = (description and 12) or 10
+-- The text block always stops short of the control on the right (72px of gutter),
+-- and every label is clipped instead of spilling out of its row.
+local TEXT_GUTTER = 76
+
+local function rowText(frame, name, description, height)
+	height = height or S.row
+	local left = S.pad
+	local width = UDim2.new(1, -(TEXT_GUTTER + left * 2), 0, 0)
+
 	local title = label({
 		Text = tostring(name),
-		TextSize = 13,
+		TextSize = TYPE.Label,
 		Color = PALETTE.TextSoft,
 		Font = FONT.UI,
-		Size = UDim2.new(1, -100, 0, 16),
-		Position = UDim2.fromOffset(offset, description and 8 or S.row / 2),
+		Size = UDim2.new(1, -(TEXT_GUTTER + left), 0, 16),
+		Position = UDim2.fromOffset(left, description and 9 or (height - 16) / 2),
 		ZIndex = 4,
 	}, frame)
 	title.AnchorPoint = Vector2.new(0, 0)
+	title.TextTruncate = Enum.TextTruncate.AtEnd
 
 	if description then
 		local note = label({
 			Text = tostring(description),
-			TextSize = 11,
+			TextSize = TYPE.Note,
 			Color = PALETTE.TextMuted,
 			Font = FONT.UI,
-			Size = UDim2.new(1, -96, 0, 12),
-			Position = UDim2.fromOffset(offset, 24),
+			Size = UDim2.new(1, -(TEXT_GUTTER + left), 0, 13),
+			Position = UDim2.fromOffset(left, 26),
 			ZIndex = 4,
 		}, frame)
 		note.AnchorPoint = Vector2.new(0, 0)
+		note.TextTruncate = Enum.TextTruncate.AtEnd
 		return title, note
 	end
 	return title, nil
@@ -589,7 +624,7 @@ function Section:Toggle(config)
 	local frame = row(self, S.row, self._order + 1)
 	self._order += 1
 
-	local title = rowText(frame, name, config.Description)
+	local title = rowText(frame, name, config.Description, S.row)
 
 	local track = new("Frame", {
 		Name = "Track",
@@ -597,7 +632,7 @@ function Section:Toggle(config)
 		BackgroundTransparency = value and 0.12 or 0.93,
 		BorderSizePixel = 0,
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -2, 0.5, 0),
+		Position = UDim2.new(1, -S.pad, 0.5, 0),
 		Size = UDim2.fromOffset(38, 20),
 		ZIndex = 4,
 	}, frame)
@@ -679,42 +714,55 @@ function Section:Slider(config)
 	local suffix = config.Suffix or ""
 	local value = math.clamp(config.Default or min, min, max)
 
-	local frame = row(self, S.row + 22, self._order + 1)
+	local frame = row(self, S.rowTall, self._order + 1)
 	self._order += 1
 
 	local title = label({
 		Text = tostring(name),
-		TextSize = 12.5,
+		TextSize = TYPE.Label,
 		Color = PALETTE.TextSoft,
 		Font = FONT.UI,
-		Size = UDim2.new(1, -90, 0, 15),
-		Position = UDim2.fromOffset(12, 9),
+		Size = UDim2.new(1, -150, 0, 16),
+		Position = UDim2.fromOffset(S.pad, 9),
 		ZIndex = 4,
 	}, frame)
 	title.AnchorPoint = Vector2.new(0, 0)
+	title.TextTruncate = Enum.TextTruncate.AtEnd
+
+	-- the value sits in a pill of its own, so long numbers never touch the name
+	local valuePill = new("Frame", {
+		Name = "Value",
+		BackgroundColor3 = PALETTE.White,
+		BackgroundTransparency = 0.94,
+		BorderSizePixel = 0,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -S.pad, 0, 7),
+		Size = UDim2.fromOffset(64, 20),
+		ZIndex = 4,
+	}, frame)
+	corner(valuePill, R.xs)
 
 	local display = label({
 		Text = "",
-		TextSize = 11.5,
-		Color = PALETTE.TextSoft,
-		Font = FONT.UI,
-		XAlign = Enum.TextXAlignment.Right,
-		Size = UDim2.new(0, 80, 0, 15),
-		Position = UDim2.new(1, -12, 0, 9),
-		ZIndex = 4,
-	}, frame)
-	display.AnchorPoint = Vector2.new(0, 0)
+		TextSize = TYPE.Value,
+		Color = PALETTE.Text,
+		Font = FONT.UIBold,
+		XAlign = Enum.TextXAlignment.Center,
+		Size = UDim2.fromScale(1, 1),
+		Position = UDim2.fromOffset(0, 0),
+		ZIndex = 5,
+	}, valuePill)
 
 	-- a full-height bar instead of a thin rail with a knob: the filled part IS
 	-- the value, and the whole bar is the hit area
 	local trackBackground = new("Frame", {
 		Name = "SliderTrack",
 		BackgroundColor3 = PALETTE.White,
-		BackgroundTransparency = 0.93,
+		BackgroundTransparency = 0.92,
 		BorderSizePixel = 0,
 		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 12, 1, -10),
-		Size = UDim2.new(1, -24, 0, 8),
+		Position = UDim2.new(0, S.pad, 1, -11),
+		Size = UDim2.new(1, -S.pad * 2, 0, 12),
 		ZIndex = 4,
 	}, frame)
 	pill(trackBackground)
@@ -799,6 +847,12 @@ function Section:Slider(config)
 		end
 	end)
 
+	hoverBind(trackBackground, function()
+		tween(trackBackground, 0.14, { BackgroundTransparency = 0.88 })
+	end, function()
+		tween(trackBackground, 0.16, { BackgroundTransparency = 0.92 })
+	end)
+
 	interactive(frame, {
 		OnEnter = function() title.TextColor3 = PALETTE.Text end,
 		OnLeave = function() title.TextColor3 = PALETTE.TextSoft end,
@@ -818,11 +872,12 @@ function Section:Button(config)
 
 	local title = label({
 		Text = tostring(name),
-		TextSize = 12.5,
+		TextSize = TYPE.Label,
 		Color = PALETTE.TextSoft,
 		Font = FONT.UI,
 		XAlign = Enum.TextXAlignment.Center,
-		Size = UDim2.fromScale(1, 1),
+		Size = UDim2.new(1, -20, 1, 0),
+		Position = UDim2.fromOffset(10, 0),
 		ZIndex = 4,
 	}, frame)
 
@@ -855,31 +910,34 @@ function Section:Paragraph(config)
 	config = config or {}
 	local name = config.Name or "Info"
 	local text = config.Text or config.Description or ""
-	local frame = row(self, S.row + 12, self._order + 1)
+	local frame = row(self, S.row + 14, self._order + 1)
 	self._order += 1
 
 	local title = label({
 		Text = tostring(name),
-		TextSize = 12,
+		TextSize = TYPE.Label,
 		Color = PALETTE.TextSoft,
 		Font = FONT.UI,
-		Size = UDim2.new(1, -20, 0, 14),
-		Position = UDim2.fromOffset(10, 8),
+		Size = UDim2.new(1, -S.pad * 2, 0, 16),
+		Position = UDim2.fromOffset(S.pad, 10),
 		ZIndex = 4,
 	})
 	title.AnchorPoint = Vector2.new(0, 0)
+	title.TextTruncate = Enum.TextTruncate.AtEnd
 
 	local body = label({
 		Text = tostring(text),
-		TextSize = 11,
+		TextSize = TYPE.Note,
 		Color = PALETTE.TextMuted,
 		Font = FONT.UI,
-		Size = UDim2.new(1, -20, 0, 14),
-		Position = UDim2.fromOffset(10, 25),
+		Size = UDim2.new(1, -S.pad * 2, 0, 26),
+		Position = UDim2.fromOffset(S.pad, 28),
 		ZIndex = 4,
 	})
 	body.AnchorPoint = Vector2.new(0, 0)
 	body.TextXAlignment = Enum.TextXAlignment.Left
+	body.TextWrapped = true
+	body.TextYAlignment = Enum.TextYAlignment.Top
 
 	local api = { Type = "Paragraph", Name = name, Section = self, Frame = frame }
 	function api:SetText(nextText)
@@ -923,7 +981,7 @@ function Section:Dropdown(config)
 		BackgroundColor3 = PALETTE.SurfaceAlt,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		Size = UDim2.new(1, 0, 0, S.row),
+		Size = UDim2.new(1, 0, 0, S.row + 8),
 		LayoutOrder = self._order + 1,
 		ZIndex = 3,
 	}, self.Body)
@@ -931,16 +989,30 @@ function Section:Dropdown(config)
 	self._order += 1
 
 	local title = label({
-		Text = tostring(name) .. " · " .. tostring(value),
-		TextSize = 12.5,
+		Text = tostring(name),
+		TextSize = TYPE.Label,
 		Color = PALETTE.TextSoft,
 		Font = FONT.UI,
-		Size = UDim2.new(1, -60, 1, 0),
-		Position = UDim2.fromOffset(10, 0),
+		Size = UDim2.new(1, -60, 0, 16),
+		Position = UDim2.fromOffset(S.pad, 9),
 		ZIndex = 4,
 	}, frame)
+	title.AnchorPoint = Vector2.new(0, 0)
+	title.TextTruncate = Enum.TextTruncate.AtEnd
 
-	icon({ Name = "chevron", Size = 12, Color = PALETTE.TextMuted, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), ZIndex = 4 }, frame)
+	local current = label({
+		Text = tostring(value),
+		TextSize = TYPE.Note,
+		Color = PALETTE.TextMuted,
+		Font = FONT.UI,
+		Size = UDim2.new(1, -60, 0, 13),
+		Position = UDim2.fromOffset(S.pad, 27),
+		ZIndex = 4,
+	}, frame)
+	current.AnchorPoint = Vector2.new(0, 0)
+	current.TextTruncate = Enum.TextTruncate.AtEnd
+
+	icon({ Name = "chevron", Size = 12, Color = PALETTE.TextMuted, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -S.pad, 0.5, 0), ZIndex = 4 }, frame)
 
 	local button = new("TextButton", {
 		BackgroundTransparency = 1,
@@ -966,7 +1038,7 @@ function Section:Dropdown(config)
 	local function pick(option)
 		value = option
 		api.Value = option
-		title.Text = tostring(name) .. " · " .. tostring(option)
+		current.Text = tostring(option)
 		self:SetFlag(name, option)
 		if config.Callback then pcall(config.Callback, option) end
 		close()
@@ -1071,27 +1143,65 @@ end
 local Tab = {}
 Tab.__index = Tab
 
+-- Tiles: sections flow into `columns` columns in creation order. Widths are
+-- recomputed from the page width, heights come from the engine's AutomaticSize,
+-- so nothing overlaps and nothing needs to be measured by hand.
+function Tab:Relayout()
+	if not self.Page then return end
+
+	local columns = math.max(self._columns or 2, 1)
+	local pageWidth = (self.Page.AbsoluteSize and self.Page.AbsoluteSize.X) or 0
+	if pageWidth <= 1 then return end
+
+	local inner = pageWidth - 36 -- page padding, left + right
+	local gap = S.gap
+	local tileWidth = math.floor((inner - gap * (columns - 1)) / columns)
+
+	local cursor = {}
+	for index = 1, columns do cursor[index] = 0 end
+
+	for _, section in ipairs(self.Sections) do
+		local column = section.Column or 1
+		if column > columns then column = columns end
+		local tile = section.Frame
+		if tile then
+			local height = (tile.AbsoluteSize and tile.AbsoluteSize.Y) or 0
+			if height <= 1 then height = 120 end
+			tile.Size = UDim2.fromOffset(tileWidth, 0)
+			tile.Position = UDim2.fromOffset((column - 1) * (tileWidth + gap), cursor[column])
+			cursor[column] += height + gap
+		end
+	end
+
+	self.Page.CanvasSize = UDim2.fromOffset(0, 0)
+	return cursor
+end
+
 function Tab:Section(config)
 	config = config or {}
 	local name = config.Name or "Section"
+	-- tiles: a section is a card in a column, not a full-width stripe
+	local columns = config.Columns or self.Columns or 2
+	local column = ((#self.Sections) % columns) + 1
+
 	local body = new("Frame", {
 		Name = "Section_" .. name,
 		BackgroundColor3 = PALETTE.Surface,
 		BackgroundTransparency = 0.42,
 		BorderSizePixel = 0,
-		Size = UDim2.new(1, 0, 0, 0),
-		AutomaticSize = Enum.AutomaticSize.Y,
-		LayoutOrder = config.Order or (#self.Sections + 1),
+		Size = UDim2.new(0, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.XY,
+		Position = UDim2.fromOffset(0, 0),
 		ZIndex = 3,
 	}, self.Page)
 	corner(body, R.md)
 	stroke(body, 0.93)
 
 	new("UIPadding", {
-		PaddingTop = UDim.new(0, 8),
-		PaddingBottom = UDim.new(0, 8),
-		PaddingLeft = UDim.new(0, 6),
-		PaddingRight = UDim.new(0, 6),
+		PaddingTop = UDim.new(0, 10),
+		PaddingBottom = UDim.new(0, 10),
+		PaddingLeft = UDim.new(0, 8),
+		PaddingRight = UDim.new(0, 8),
 		Parent = body,
 	})
 
@@ -1106,11 +1216,11 @@ function Tab:Section(config)
 
 		label({
 			Text = string.upper(tostring(name)),
-			TextSize = 10.5,
-			Color = PALETTE.TextMuted,
+			TextSize = TYPE.Section,
+			Color = PALETTE.TextDim,
 			Font = FONT.UIBold,
-			Size = UDim2.new(1, -18, 1, 0),
-			Position = UDim2.fromOffset(10, 0),
+			Size = UDim2.new(1, -2, 1, 0),
+			Position = UDim2.fromOffset(S.pad - 8, 0),
 			ZIndex = 4,
 		}, header)
 	end
@@ -1133,6 +1243,8 @@ function Tab:Section(config)
 		Name = name,
 		Body = inner,
 		Frame = body,
+		Column = column,
+		Columns = columns,
 		Sections = {},
 		_order = 0,
 		_flags = {},
@@ -1140,27 +1252,28 @@ function Tab:Section(config)
 	}, Section)
 
 	table.insert(self.Sections, section)
+	self._columns = columns
+	self:Relayout()
 	return section
 end
 
 function Tab:Paragraph(config)
-	-- a tab without sections is a single implicit section
-	local section = self.Sections[1] or self:Section({ Name = config and config.Group or "Info" })
+	local section = self.Sections[1] or self:Section({ Name = config and config.Group or "Info", Columns = 1 })
 	return section:Paragraph(config)
 end
 
 function Tab:Toggle(config)
-	local section = self.Sections[1] or self:Section({ Name = nil })
+	local section = self.Sections[1] or self:Section({ Name = nil, Columns = 1 })
 	return section:Toggle(config)
 end
 
 function Tab:Slider(config)
-	local section = self.Sections[1] or self:Section({ Name = nil })
+	local section = self.Sections[1] or self:Section({ Name = nil, Columns = 1 })
 	return section:Slider(config)
 end
 
 function Tab:Button(config)
-	local section = self.Sections[1] or self:Section({ Name = nil })
+	local section = self.Sections[1] or self:Section({ Name = nil, Columns = 1 })
 	return section:Button(config)
 end
 
@@ -1243,46 +1356,33 @@ local function makeWindow(config)
 		Active = true,
 	}, root)
 
-	label({
+	-- the small wordmark lives in the toolbar; the big one sits in the title strip
+	local brandLabel = label({
 		Text = string.upper(title),
-		TextSize = 13,
-		Color = PALETTE.Text,
-		Font = FONT.UIBold,
-		Size = UDim2.new(0, 0, 1, 0),
-		AutomaticSize = Enum.AutomaticSize.X,
-		Position = UDim2.fromOffset(18, 0),
-		ZIndex = 21,
-	}, header)
-
-	local subtitleLabel = label({
-		Text = "",
 		TextSize = 11,
 		Color = PALETTE.TextMuted,
-		Font = FONT.UI,
+		Font = FONT.TitleSoft,
 		Size = UDim2.new(0, 0, 1, 0),
 		AutomaticSize = Enum.AutomaticSize.X,
 		Position = UDim2.fromOffset(18, 0),
 		ZIndex = 21,
 	}, header)
-	subtitleLabel.AnchorPoint = Vector2.new(0, 0.5)
-	subtitleLabel.Position = UDim2.new(0, 0, 0.5, 0)
+	brandLabel.AnchorPoint = Vector2.new(0, 0.5)
+	brandLabel.Position = UDim2.new(0, 0, 0.5, 0)
 
-	-- typed subtitle, one character at a time
-	local typing = nil
-	local function typeSubtitle(text)
-		if typing then task.cancel(typing) end
-		subtitleLabel.Text = ""
-		local index = 0
-		typing = task.spawn(function()
-			while index < #text do
-				index += 1
-				subtitleLabel.Text = string.sub(text, 1, index)
-				task.wait(0.02)
-				if not subtitleLabel.Parent then return end
-			end
-		end)
+	local function toolbarDot()
+		local dot = new("Frame", {
+			BackgroundColor3 = PALETTE.Line,
+			BackgroundTransparency = 0.7,
+			BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.new(0, brandLabel.AbsoluteSize.X + 28, 0.5, 0),
+			Size = UDim2.fromOffset(3, 3),
+			ZIndex = 21,
+		}, header)
+		pill(dot)
 	end
-	window.TypeSubtitle = typeSubtitle
+	task.defer(toolbarDot)
 
 	local headerButtons = new("Frame", {
 		Name = "Buttons",
@@ -1325,27 +1425,69 @@ local function makeWindow(config)
 	end
 
 	-- ---------------- content ----------------
-	local content = new("Frame", {
-		Name = "Content",
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(0, S.header),
-		Size = UDim2.new(1, 0, 1, -S.header),
-		ZIndex = 10,
-	}, root)
-	window.Content = content
-
-	-- "top": a row of underlined labels across the top of the content area
+	-- "top": a title strip that carries the window name, its subtitle and the
+	-- tabs, so the toolbar above stays quiet
+	local titleStrip = nil
 	local topBar = nil
 	local topItems = nil
+	local contentOffset = S.header
+
 	if nav == "top" then
+		titleStrip = new("Frame", {
+			Name = "TitleStrip",
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(0, S.header),
+			Size = UDim2.new(1, 0, 0, S.title),
+			ZIndex = 19,
+		}, root)
+
+		label({
+			Text = title,
+			TextSize = TYPE.Title,
+			Color = PALETTE.Text,
+			Font = FONT.Title,
+			Size = UDim2.new(1, -200, 0, 20),
+			Position = UDim2.fromOffset(18, 12),
+			ZIndex = 20,
+		}, titleStrip)
+
+		local subtitleLabel = label({
+			Text = "",
+			TextSize = TYPE.Note,
+			Color = PALETTE.TextMuted,
+			Font = FONT.UI,
+			Size = UDim2.new(1, -200, 0, 14),
+			Position = UDim2.fromOffset(19, 32),
+			ZIndex = 20,
+		}, titleStrip)
+
+		local typing = nil
+		local function typeSubtitle(text)
+			if typing then task.cancel(typing) end
+			subtitleLabel.Text = ""
+			local index = 0
+			typing = task.spawn(function()
+				while index < #text do
+					index += 1
+					subtitleLabel.Text = string.sub(text, 1, index)
+					task.wait(0.02)
+					if not subtitleLabel.Parent then return end
+				end
+			end)
+		end
+		window.TypeSubtitle = typeSubtitle
+		subtitleLabel.Text = subtitle
+
 		topBar = new("Frame", {
 			Name = "TopBar",
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
-			Size = UDim2.new(1, 0, 0, 40),
-			ZIndex = 11,
-		}, content)
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.new(0, 0, 1, 0),
+			Size = UDim2.new(1, 0, 0, S.tabs),
+			ZIndex = 19,
+		}, titleStrip)
 
 		new("Frame", {
 			Name = "TopBarLine",
@@ -1355,25 +1497,37 @@ local function makeWindow(config)
 			AnchorPoint = Vector2.new(0, 1),
 			Position = UDim2.new(0, 0, 1, 0),
 			Size = UDim2.new(1, 0, 0, 1),
-			ZIndex = 11,
+			ZIndex = 19,
 		}, topBar)
 
-		local barList = new("Frame", {
+		topItems = new("Frame", {
 			Name = "Items",
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
-			Position = UDim2.fromOffset(18, 0),
-			Size = UDim2.new(1, -36, 1, 0),
-			ZIndex = 12,
+			Position = UDim2.fromOffset(14, 0),
+			Size = UDim2.new(1, -28, 1, 0),
+			ZIndex = 20,
 		}, topBar)
-		list(barList, {
+		list(topItems, {
 			direction = Enum.FillDirection.Horizontal,
-			padding = 4,
+			padding = 2,
 			vAlign = Enum.VerticalAlignment.Center,
 		})
-		topItems = barList
+
+		contentOffset = S.header + S.title
 	end
+	window.TitleStrip = titleStrip
 	window.TopBar = topBar
+
+	local content = new("Frame", {
+		Name = "Content",
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(0, contentOffset),
+		Size = UDim2.new(1, 0, 1, -contentOffset),
+		ZIndex = 10,
+	}, root)
+	window.Content = content
 
 	local sidebar = nil
 	if nav == "sidebar" then
@@ -1396,10 +1550,8 @@ local function makeWindow(config)
 		Name = "Pages",
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		Position = (nav == "sidebar") and UDim2.fromOffset(176, 0)
-			or ((nav == "top") and UDim2.fromOffset(0, 40) or UDim2.fromOffset(0, 0)),
-		Size = (nav == "sidebar") and UDim2.new(1, -176, 1, 0)
-			or ((nav == "top") and UDim2.new(1, 0, 1, -40) or UDim2.fromScale(1, 1)),
+		Position = (nav == "sidebar") and UDim2.fromOffset(176, 0) or UDim2.fromOffset(0, 0),
+		Size = (nav == "sidebar") and UDim2.new(1, -176, 1, 0) or UDim2.fromScale(1, 1),
 		ZIndex = 11,
 	}, content)
 	window.Pages = pages
@@ -1494,16 +1646,21 @@ local function makeWindow(config)
 			Visible = false,
 			ZIndex = 12,
 		}, pages)
-		padding(page, 18, nav == "dossier" and 34 or 18, 10, 18)
-		list(page, { padding = S.gap })
+		padding(page, 18, nav == "dossier" and 34 or 18, 12, 18)
 
 		local tab = setmetatable({
 			Name = name,
 			Icon = config.Icon,
 			Page = page,
 			Sections = {},
+			Columns = config.Columns or 2,
+			_columns = config.Columns or 2,
 			_window = window,
 		}, Tab)
+
+		tab.ResizeConnection = page:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+			tab:Relayout()
+		end)
 
 		-- the tab affordance: label row on top, card on the edge, row in the sidebar
 		local card
@@ -1513,31 +1670,35 @@ local function makeWindow(config)
 				BackgroundColor3 = PALETTE.White,
 				BackgroundTransparency = 1,
 				BorderSizePixel = 0,
-				Size = UDim2.fromOffset(0, 30),
+				Size = UDim2.fromOffset(0, S.tabs - 8),
 				AutomaticSize = Enum.AutomaticSize.X,
 				LayoutOrder = #self.Tabs + 1,
-				ZIndex = 12,
+				ZIndex = 20,
 			}, topItems or topBar)
 			corner(card, R.sm)
 			padding(card, 12, 12, 0, 0)
 
-			local tabIcon = icon({
-				Name = config.Icon or "square",
-				Size = 14,
-				Position = UDim2.new(0, 12, 0.5, 0),
-				AnchorPoint = Vector2.new(0, 0.5),
-				ZIndex = 13,
-			}, card)
+			local hasIcon = config.Icon ~= nil and config.Icon ~= false
+			local tabIcon = nil
+			if hasIcon then
+				tabIcon = icon({
+					Name = config.Icon,
+					Size = 13,
+					Position = UDim2.new(0, 11, 0.5, -2),
+					AnchorPoint = Vector2.new(0, 0.5),
+					ZIndex = 21,
+				}, card)
+			end
 
 			local tabLabel = label({
 				Text = tostring(name),
-				TextSize = 12.5,
+				TextSize = TYPE.Tab,
 				Color = PALETTE.TextMuted,
-				Font = FONT.UI,
-				Size = UDim2.new(0, 0, 1, 0),
+				Font = FONT.TitleSoft,
+				Size = UDim2.new(0, 0, 1, -6),
 				AutomaticSize = Enum.AutomaticSize.X,
-				Position = UDim2.fromOffset(32, 0),
-				ZIndex = 13,
+				Position = UDim2.fromOffset(hasIcon and 30 or 10, -1),
+				ZIndex = 21,
 			}, card)
 
 			-- underline that grows under the active label
@@ -1547,9 +1708,9 @@ local function makeWindow(config)
 				BackgroundTransparency = 1,
 				BorderSizePixel = 0,
 				AnchorPoint = Vector2.new(0, 1),
-				Position = UDim2.new(0, 12, 1, -2),
+				Position = UDim2.new(0, hasIcon and 30 or 10, 1, -2),
 				Size = UDim2.new(0, 0, 0, 2),
-				ZIndex = 14,
+				ZIndex = 22,
 			}, card)
 			pill(underline)
 
@@ -1724,11 +1885,11 @@ local function makeWindow(config)
 				if self.Nav == "top" then
 					if entry.Underline then
 						if instant then
-							entry.Underline.Size = active and UDim2.new(1, -24, 0, 2) or UDim2.new(0, 0, 0, 2)
+							entry.Underline.Size = active and UDim2.new(1, -30, 0, 2) or UDim2.new(0, 0, 0, 2)
 							entry.Underline.BackgroundTransparency = active and 0.05 or 1
 						else
 							tween(entry.Underline, 0.22, {
-								Size = active and UDim2.new(1, -24, 0, 2) or UDim2.new(0, 0, 0, 2),
+								Size = active and UDim2.new(1, -30, 0, 2) or UDim2.new(0, 0, 0, 2),
 								BackgroundTransparency = active and 0.05 or 1,
 							})
 						end
@@ -1750,9 +1911,10 @@ local function makeWindow(config)
 		end
 
 		self.Selected = tab
-		if tab then
+		if tab and typeSubtitle then
 			typeSubtitle(subtitle .. (subtitle ~= "" and " // " or "") .. string.lower(tab.Name))
 		end
+		if tab and tab.Relayout then task.defer(function() tab:Relayout() end) end
 		-- close transient popups (dropdowns) when leaving a page
 		for _, close in ipairs(self._closeTransients) do pcall(close) end
 		return previous
@@ -1760,7 +1922,7 @@ local function makeWindow(config)
 
 	function window:SetSubtitle(text)
 		subtitle = tostring(text or "")
-		typeSubtitle(subtitle)
+		if typeSubtitle then typeSubtitle(subtitle) end
 	end
 
 	return window
