@@ -1,5 +1,5 @@
 --[[
-	NeverZen 2 · AURORA
+	NeverZen 2 · AURORA1
 	===================
 	A small, dependency-free Roblox UI library, written from scratch.
 
@@ -23,7 +23,7 @@
 		aim:Paragraph({ Name = "Info", Text = "hold right mouse to lock" })
 ]]
 
-local AURORA = { Version = "2.0.0", Name = "Aurora", Windows = {} }
+local AURORA = { Version = "2.0.1", Name = "Aurora", Windows = {} }
 
 -- ----------------------------------------------------------------------
 -- services
@@ -78,7 +78,9 @@ local FONT = {
 	Mono = Enum.Font.Code,
 }
 
-local Tween = TweenService
+-- `TweenService` is the local name for the service (defined above); this
+-- library used to write `Tween:Create`, which silently resolved to nil.
+local Tween = Services.TweenService
 local EASE = { style = Enum.EasingStyle.Quint, direction = Enum.EasingDirection.Out }
 
 AURORA.Theme = {
@@ -178,10 +180,21 @@ local function icon(props, parent)
 	}, parent)
 end
 
+-- One tween helper for the whole library. It tolerates a nil instance (rows are
+-- torn down while a slide is in flight) and never assumes the service is there.
 local function tween(inst, duration, props, style, direction)
-	local info = TweenInfo.new(duration, style or EASE.style, direction or EASE.direction)
-	local tw = Tween:Create(inst, info, props)
-	tw:Play()
+	if not inst or not props then return nil end
+	if not Tween then return nil end
+
+	local ok, info = pcall(TweenInfo.new, duration or 0.2, style or EASE.style, direction or EASE.direction)
+	if not ok then return nil end
+
+	local okCreate, tw = pcall(function()
+		return Tween:Create(inst, info, props)
+	end)
+	if not okCreate or not tw then return nil end
+
+	pcall(function() tw:Play() end)
 	return tw
 end
 
