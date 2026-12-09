@@ -10,10 +10,14 @@
 	  * flags are a plain table: window.Flags["Name"], window:Get / window:Set
 	  * no require(), no remote assets except the monochrome SF Symbols for icons
 
+	Chrome is macOS: a toolbar with a working traffic light (close / minimise / zoom),
+	the window's name in the centre, utilities on the right, and either a segmented
+	control in the nav strip (Nav = "top") or a System Settings sidebar (Nav = "sidebar").
+
 	Quick start:
 
 		local lib = loadstring(game:HttpGet("<raw url>"))()
-		local window = lib:Window({ Title = "Aurora", Subtitle = "shaders" }) -- 980x620, tabs on top
+		local window = lib:Window({ Title = "Aurora", Subtitle = "shaders" }) -- 980x620, segments on top
 
 		local combat = window:Tab({ Name = "Combat", Icon = "target" })
 		local aim    = combat:Section({ Name = "Aim" })
@@ -23,7 +27,7 @@
 		aim:Paragraph({ Name = "Info", Text = "hold right mouse to lock" })
 ]]
 
-local AURORA = { Version = "2.2.0", Name = "Aurora", Windows = {} }
+local AURORA = { Version = "2.6.1", Name = "Aurora", Windows = {} }
 
 -- ----------------------------------------------------------------------
 -- services
@@ -67,8 +71,75 @@ local PALETTE = {
 	Black        = rgb(0, 0, 0),
 	Accent       = rgb(255, 255, 255),
 	AccentSoft   = rgb(196, 196, 196),
+
+	-- macOS chrome: an inset control trough, the raised selected segment, the
+	-- plain white knob of a switch, and the three window lights
+	Canvas       = rgb(12, 12, 12),
+	Control      = rgb(34, 34, 34),
+	ControlHi    = rgb(62, 62, 62),
+	Hairline     = rgb(255, 255, 255),
+
+	-- Liquid Glass: the canvas is lighter than the window so the lifted tiles can
+	-- be glass over it, and the rim is a bright top edge, not a uniform border
+	Glass        = rgb(16, 16, 16),
+	GlassCanvas  = rgb(9, 9, 9),
+	Rim          = rgb(255, 255, 255),
+	RimSoft      = rgb(0, 0, 0),
+
+	SliderTrack  = rgb(0, 0, 0),
+	SliderFill   = rgb(255, 255, 255),
+	Knob         = rgb(255, 255, 255),
+	Blue         = rgb(10, 132, 255),
+	Sidebar      = rgb(16, 16, 18),
+	SwitchOn     = rgb(255, 255, 255),
 }
 
+-- the traffic lights, in the only order macOS has ever used
+local LIGHTS = {
+	close = rgb(255, 95, 86),
+	minimise = rgb(255, 189, 46),
+	zoom = rgb(40, 200, 64),
+}
+
+-- The light theme is a straight value swap: same keys, so every row, control and
+-- panel inherits it without a single `if theme ==` branch in the library.
+local LIGHT = {
+	Window       = rgb(242, 242, 245),
+	Surface      = rgb(255, 255, 255),
+	SurfaceAlt   = rgb(246, 246, 248),
+	SurfaceHigh  = rgb(236, 236, 239),
+	SurfaceHover = rgb(230, 230, 233),
+
+	Text         = rgb(21, 21, 23),
+	TextSoft     = rgb(46, 46, 50),
+	TextDim      = rgb(112, 112, 118),
+	TextMuted    = rgb(140, 140, 146),
+
+	Line         = rgb(0, 0, 0),
+	White        = rgb(0, 0, 0),   -- "high contrast ink": black on light
+	Black        = rgb(255, 255, 255),
+	Accent       = rgb(0, 0, 0),
+	AccentSoft   = rgb(60, 60, 64),
+
+	Canvas       = rgb(255, 255, 255),
+	Control      = rgb(232, 232, 236),
+	ControlHi    = rgb(208, 208, 212),
+	Hairline     = rgb(0, 0, 0),
+
+	Glass        = rgb(255, 255, 255),
+	GlassCanvas  = rgb(242, 242, 245),
+	Rim          = rgb(0, 0, 0),
+	RimSoft      = rgb(255, 255, 255),
+
+	SliderTrack  = rgb(214, 214, 219),
+	SliderFill   = rgb(10, 132, 255),
+	Knob         = rgb(255, 255, 255),
+	Blue         = rgb(10, 132, 255),
+	Sidebar      = rgb(236, 236, 240),
+	SwitchOn     = rgb(52, 199, 89),
+}
+
+local DARK_PALETTE = PALETTE
 local R = { xs = 5, sm = 7, md = 9, lg = 13, pill = 999 }
 local S = {
 	pad = 14,
@@ -80,6 +151,14 @@ local S = {
 	tabs = 44,       -- tab row inside the title strip
 	card = 10,
 	edge = 184,
+	bar = 48,        -- macOS toolbar: lights, window title, right buttons
+	nav = 52,        -- segmented control row
+	seg = 28,        -- one segment
+	knob = 18,       -- slider knob diameter
+	head = 44,       -- System Settings style page header inside the content
+	group = 8,       -- vertical gap between flat groups
+	swatch = 22,     -- colour swatch diameter
+	side = 220,      -- System Settings source list width
 }
 
 -- Two families with a job each:
@@ -113,6 +192,7 @@ local EASE = { style = Enum.EasingStyle.Quint, direction = Enum.EasingDirection.
 
 AURORA.Theme = {
 	Palette = PALETTE,
+	Light = LIGHT,
 	Radius = R,
 	Space = S,
 	Font = FONT,
@@ -152,6 +232,51 @@ local function stroke(parent, transparency, thickness, color)
 		Thickness = thickness or 1,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 	}, parent)
+end
+
+-- Liquid Glass, as far as Roblox allows: a frosted pill (UICorner + UIStroke) with
+-- a gradient rim — light along the top edge, fading at the sides — and a soft top
+-- sheen inside the material. Everything is procedural, no assets required.
+local function glassPanel(parent, options)
+	options = options or {}
+	local radius = options.Radius or R.md
+	local panel = new("Frame", {
+		Name = options.Name or "Glass",
+		BackgroundColor3 = options.Color or PALETTE.Glass,
+		BackgroundTransparency = options.Transparency or 0.18,
+		BorderSizePixel = 0,
+		Size = options.Size or UDim2.fromScale(1, 1),
+		Position = options.Position or UDim2.fromOffset(0, 0),
+		ZIndex = options.ZIndex or 3,
+	}, parent)
+	corner(panel, radius)
+
+	-- the rim: brightest at the top, almost gone at the bottom, like the real thing
+	local rim = stroke(panel, 0.82, 1, PALETTE.Rim)
+	local rimGradient = new("UIGradient", {
+		Rotation = 90,
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.45),
+			NumberSequenceKeypoint.new(0.5, 0.82),
+			NumberSequenceKeypoint.new(1, 0.95),
+		}),
+	}, rim)
+
+	-- The inner sheen is painted on the panel's own background through a UIGradient
+	-- instead of a child frame: a child would be picked up by the panel's
+	-- UIListLayout as a full-height item and shove every row to the bottom.
+	local sheen = nil
+	if options.Sheen ~= false then
+		sheen = new("UIGradient", {
+			Rotation = 90,
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, math.max(0, (options.SheenTransparency or 0.955) - 0.06)),
+				NumberSequenceKeypoint.new(0.62, options.SheenTransparency or 0.955),
+				NumberSequenceKeypoint.new(1, math.min(1, (options.SheenTransparency or 0.955) + 0.04)),
+			}),
+		}, panel)
+	end
+	return panel, { Rim = rim, RimGradient = rimGradient, Sheen = sheen }
 end
 
 local function padding(parent, left, right, top, bottom)
@@ -194,24 +319,233 @@ local function label(props, parent)
 	}, parent)
 end
 
-local function icon(props, parent)
-	return new("ImageLabel", {
+-- An icon handle keeps the parts it is made of, so a caller can still say
+-- `image.ImageColor3 = ...` and every stroke follows. Nothing here needs assets:
+-- the glyphs are SF Symbols' geometry rebuilt from frames.
+local IconHandle = {}
+IconHandle.__index = function(self, key)
+	if key == "ImageColor3" then return rawget(self, "Color") end
+	return IconHandle[key]
+end
+
+function IconHandle:SetColor(color)
+	self.Color = color
+	for _, part in ipairs(self.Parts) do
+		if part:IsA("TextLabel") then
+			part.TextColor3 = color
+		else
+			part.BackgroundColor3 = color
+		end
+	end
+	for _, cut in ipairs(rawget(self, "Holes") or {}) do
+		cut.BackgroundColor3 = color
+	end
+end
+
+-- Writing `.Rotation`, `.Size` or `.ImageColor3` on a handle reaches the frame the
+-- glyph lives in (or repaints it), so every call site written against the old
+-- ImageLabel API keeps working unchanged.
+local HANDLE_FORWARD = {
+	Rotation = true, Size = true, Position = true, AnchorPoint = true,
+	Visible = true, BackgroundTransparency = true, ZIndex = true,
+}
+IconHandle.__newindex = function(self, key, value)
+	if key == "ImageColor3" then
+		rawset(self, "Color", value)
+		IconHandle.SetColor(self, value)
+		return
+	end
+	if HANDLE_FORWARD[key] and rawget(self, "Container") then
+		rawget(self, "Container")[key] = value
+		return
+	end
+	rawset(self, key, value)
+end
+
+-- `weight` is the SF weight name: Light / Regular / Medium / Semibold / Bold.
+local function weightThickness(weight, size)
+	if weight == "Light" or weight == "Thin" then return math.max(math.floor(size / 12), 1) end
+	if weight == "Bold" then return math.max(math.floor(size / 7), 2) end
+	if weight == "Semibold" or weight == "Medium" then return math.max(math.floor(size / 8), 1) end
+	return math.max(math.floor(size / 9), 1)
+end
+
+-- One glyph inside a `size` box: two rotated bands make a chevron or a close mark,
+-- a band with a transparent hole makes a ring, and everything scales off `size`.
+function AURORA:Glyph(name, size, color, weight, parent, position, anchor, zIndex)
+	size = size or 16
+	color = color or PALETTE.TextMuted
+	local thickness = weightThickness(weight, size)
+	local stroke = thickness
+
+	local root = new("Frame", {
+		Name = "Glyph_" .. tostring(name),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		Image = AURORA.Icons[props.Name] or "",
-		ImageColor3 = props.Color or PALETTE.TextMuted,
-		ScaleType = Enum.ScaleType.Fit,
-		Size = UDim2.fromOffset(props.Size or 16, props.Size or 16),
-		Position = props.Position or UDim2.fromScale(0.5, 0.5),
-		AnchorPoint = props.AnchorPoint or Vector2.new(0.5, 0.5),
-		ZIndex = props.ZIndex or 2,
+		Size = UDim2.fromOffset(size, size),
+		Position = position or UDim2.fromScale(0.5, 0.5),
+		AnchorPoint = anchor or Vector2.new(0.5, 0.5),
+		ZIndex = zIndex or 2,
 	}, parent)
+
+	local parts = {}
+	local holes = {}
+	local function band(width, height, x, y, radius)
+		local part = new("Frame", {
+			BackgroundColor3 = color,
+			BackgroundTransparency = 0,
+			BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0, x, 0, y),
+			Size = UDim2.fromOffset(width, height),
+			ZIndex = zIndex or 2,
+		}, root)
+		if radius == nil then pill(part) else corner(part, radius) end
+		table.insert(parts, part)
+		return part
+	end
+	local function bar(width, height, x, y, angle)
+		local part = band(width, height, x, y, height / 2)
+		part.Rotation = angle
+		return part
+	end
+	-- a ring is a filled disc with a transparent disc punched through it
+	local function hole(width, height, holder, radius)
+		local part = new("Frame", {
+			Name = "Hole",
+			BackgroundColor3 = color,
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromOffset(width, height),
+			ZIndex = (zIndex or 2) + 1,
+		}, holder or root)
+		if radius == nil then pill(part) else corner(part, radius) end
+		table.insert(parts, part)
+		return part
+	end
+	local function punch(width, height, holder, radius)
+		local cut = new("Frame", {
+			Name = "Hole",
+			BackgroundColor3 = color,
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromOffset(width, height),
+			ZIndex = (zIndex or 2) + 1,
+		}, holder or root)
+		if radius == nil then pill(cut) else corner(cut, radius) end
+		table.insert(holes, cut)
+		return cut
+	end
+
+	local half = size / 2
+	local inset = size * 0.16
+	local span = size - inset * 2
+
+	if name == "minus" then
+		band(span, stroke, half, half, stroke / 2)
+	elseif name == "plus" then
+		band(span, stroke, half, half, stroke / 2)
+		band(stroke, span, half, half, stroke / 2)
+	elseif name == "close" then
+		bar(span * 1.02, stroke, half, half, 45)
+		bar(span * 1.02, stroke, half, half, -45)
+	elseif name == "check" then
+		bar(span * 0.44, stroke, half - span * 0.16, half + span * 0.1, 42)
+		bar(span * 0.78, stroke, half + span * 0.12, half - span * 0.02, -48)
+	elseif name == "chevron" or name == "chevronRight" then
+		bar(span * 0.62, stroke, half + span * 0.16, half - span * 0.16, 45)
+		bar(span * 0.62, stroke, half + span * 0.16, half + span * 0.16, -45)
+	elseif name == "chevronLeft" then
+		bar(span * 0.62, stroke, half - span * 0.16, half - span * 0.16, -45)
+		bar(span * 0.62, stroke, half - span * 0.16, half + span * 0.16, 45)
+	elseif name == "search" then
+		local ringSize = size * 0.62
+		local ring = band(ringSize, ringSize, half - size * 0.06, half - size * 0.06, ringSize / 2)
+		punch(ringSize - stroke * 2, ringSize - stroke * 2, ring)
+		bar(size * 0.34, stroke, half + size * 0.26, half + size * 0.26, 45)
+	elseif name == "gear" then
+		local outer = size * 0.74
+		local ring = band(outer, outer, half, half, outer / 2)
+		punch(outer - stroke * 2.4, outer - stroke * 2.4, ring)
+		for index = 1, 8 do
+			bar(size * 0.2, stroke, half, half, index * 45)
+		end
+	elseif name == "target" or name == "dot" then
+		local outer = size * 0.78
+		local ring = band(outer, outer, half, half, outer / 2)
+		punch(outer - stroke * 2, outer - stroke * 2, ring)
+		if name == "target" then
+			band(stroke, outer * 0.5, half, half, stroke / 2)
+			band(outer * 0.5, stroke, half, half, stroke / 2)
+		else
+			band(size * 0.3, size * 0.3, half, half, size * 0.15)
+		end
+	elseif name == "bolt" then
+		bar(size * 0.58, stroke * 1.2, half - size * 0.02, half - size * 0.06, 22)
+	elseif name == "eye" then
+		band(span, size * 0.5, half, half, size * 0.25)
+		punch(size * 0.22, size * 0.22, root)
+	elseif name == "globe" then
+		local ring = band(size * 0.8, size * 0.8, half, half, size * 0.4)
+		punch(size * 0.8 - stroke * 2, size * 0.8 - stroke * 2, ring)
+		band(stroke, size * 0.8, half, half, stroke / 2)
+		band(size * 0.8, stroke, half, half, stroke / 2)
+	elseif name == "square" or name == "squareFill" then
+		local box = band(size * 0.72, size * 0.72, half, half, size * 0.16)
+		if name ~= "squareFill" then
+			punch(size * 0.72 - stroke * 2, size * 0.72 - stroke * 2, box, size * 0.12)
+		end
+	elseif name == "slider" or name == "ellipsis" then
+		for index = -1, 1 do
+			band(stroke * 1.6, stroke * 1.6, half, half + index * size * 0.24, stroke * 0.8)
+		end
+	elseif name == "folder" then
+		band(size * 0.78, size * 0.5, half, half + size * 0.06, size * 0.12)
+		band(size * 0.34, stroke, half - size * 0.2, half - size * 0.2, size * 0.12)
+	elseif name == "clock" then
+		local ring = band(size * 0.8, size * 0.8, half, half, size * 0.4)
+		punch(size * 0.8 - stroke * 2, size * 0.8 - stroke * 2, ring)
+		band(stroke, size * 0.22, half, half - size * 0.11, stroke / 2)
+		band(size * 0.18, stroke, half + size * 0.09, half, stroke / 2)
+	else
+		band(size * 0.6, size * 0.6, half, half, size * 0.14)
+	end
+
+	local handle = setmetatable({
+		Root = root, Name = name, Size = size, Color = color,
+		Parts = parts, Holes = holes, Container = root, Instance = root,
+	}, IconHandle)
+	return handle, root
+end
+
+-- The old call shape stays: `icon({ Name = ..., Size = ..., Color = ... }, parent)`.
+local function icon(props, parent)
+	props = props or {}
+	return AURORA:Glyph(
+		props.Name,
+		props.Size or 16,
+		props.Color or PALETTE.TextMuted,
+		props.Weight,
+		parent,
+		props.Position,
+		props.AnchorPoint,
+		props.ZIndex
+	)
 end
 
 -- One tween helper for the whole library. It tolerates a nil instance (rows are
 -- torn down while a slide is in flight) and never assumes the service is there.
 local function tween(inst, duration, props, style, direction)
 	if not inst or not props then return nil end
+	-- an icon handle has no properties of its own: repaint it and stop there
+	if getmetatable(inst) == IconHandle then
+		if props.ImageColor3 then IconHandle.SetColor(inst, props.ImageColor3) end
+		return nil
+	end
 	if not Tween then return nil end
 
 	local ok, info = pcall(TweenInfo.new, duration or 0.2, style or EASE.style, direction or EASE.direction)
@@ -250,40 +584,42 @@ end
 -- ----------------------------------------------------------------------
 -- icons: monochrome SF Symbols, tinted with ImageColor3 (same set as nevermore)
 -- ----------------------------------------------------------------------
+-- Switch the whole library between the dark chrome and the System Settings light
+-- one. Runs before any window is built; windows read the palette at build time.
+function AURORA:SetTheme(name)
+	local next_palette = (name == "light" and LIGHT) or DARK_PALETTE
+	for key, value in pairs(next_palette) do PALETTE[key] = value end
+	self.ThemeName = (name == "light") and "light" or "dark"
+	self.Theme.Palette = PALETTE
+	return self.ThemeName
+end
+AURORA.ThemeName = "dark"
+
+-- monochrome SF Symbols, tinted per use. In the light theme they are tinted by the
+-- caller (blue tiles, grey idle), so the table stays colour-free.
 AURORA.Icons = {
-	search = "rbxassetid://110668972393459",
-	minus = "rbxassetid://133760664135962",
-	close = "rbxassetid://104914974782570",
-	check = "rbxassetid://98454659316573",
-	target = "rbxassetid://109852081526099",
-	bolt = "rbxassetid://96013835078449",
-	eye = "rbxassetid://105750163568038",
-	globe = "rbxassetid://84596747718088",
-	gear = "rbxassetid://139529000539812",
-	folder = "rbxassetid://106088041457751",
-	terminal = "rbxassetid://138594629209374",
-	waveform = "rbxassetid://116889315193606",
-	sparkles = "rbxassetid://100914317336916",
-	photo = "rbxassetid://96821621379244",
-	rain = "rbxassetid://79141069262787",
-	number = "rbxassetid://74751868644244",
-	lock = "rbxassetid://123923738632161",
-	clock = "rbxassetid://118044516008298",
-	pencil = "rbxassetid://72513448081464",
-	book = "rbxassetid://132616111117525",
-	house = "rbxassetid://112295202788379",
-	ellipsis = "rbxassetid://80719337693549",
-	chevron = "rbxassetid://78509085870539",
-	square = "rbxassetid://98907376236049",
-	squareFill = "rbxassetid://128797129306060",
-	checkSquare = "rbxassetid://85420102865439",
-	flag = "rbxassetid://135093258368486",
-	dice = "rbxassetid://91895692955223",
+	minus = "minus",
+	plus = "plus",
+	close = "close",
+	check = "check",
+	chevron = "chevron",
+	chevronLeft = "chevronLeft",
+	chevronRight = "chevronRight",
+	search = "search",
+	gear = "gear",
+	target = "target",
+	dot = "dot",
+	bolt = "bolt",
+	eye = "eye",
+	globe = "globe",
+	square = "square",
+	squareFill = "squareFill",
+	slider = "slider",
+	ellipsis = "ellipsis",
+	folder = "folder",
+	clock = "clock",
 }
 
--- ----------------------------------------------------------------------
--- the plate: nevermore's raven, shimmering and drifting with the pointer
--- ----------------------------------------------------------------------
 local PLATE = {
 		"                                                    .::---===---:..                                 .:..",
 		"                                              .-*#%@@@@@@@@@@@@@@@@%#+-.                          :%@@@@%+-.",
@@ -597,6 +933,22 @@ local function rowText(frame, name, description, height)
 end
 
 -- a slide-in flash, used when the palette jumps to a row
+-- A hairline under a row, but only in the flat System Settings layout, and never
+-- on the last row of a group. Painted as a child frame, so it cannot be laid out.
+local function macSeparator(section, frame)
+	if section._window.Nav ~= "sidebar" then return end
+	new("Frame", {
+		Name = "Separator",
+		BackgroundColor3 = PALETTE.Line,
+		BackgroundTransparency = 0.92,
+		BorderSizePixel = 0,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, S.pad, 1, 0),
+		Size = UDim2.new(1, -S.pad * 2, 0, 1),
+		ZIndex = 4,
+	}, frame)
+end
+
 local function flash(frame)
 	local flashFrame = new("Frame", {
 		Name = "Flash",
@@ -623,13 +975,14 @@ function Section:Toggle(config)
 	local value = config.Default == true
 	local frame = row(self, S.row, self._order + 1)
 	self._order += 1
+	macSeparator(self, frame)
 
 	local title = rowText(frame, name, config.Description, S.row)
 
 	local track = new("Frame", {
 		Name = "Track",
-		BackgroundColor3 = PALETTE.White,
-		BackgroundTransparency = value and 0.12 or 0.93,
+		BackgroundColor3 = value and PALETTE.SwitchOn or PALETTE.SurfaceHigh,
+		BackgroundTransparency = value and 0 or 0.2,
 		BorderSizePixel = 0,
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -S.pad, 0.5, 0),
@@ -656,13 +1009,15 @@ function Section:Toggle(config)
 	local function paint(state, animate)
 		value = state and true or false
 		api.Value = value
+		local trackColor = value and PALETTE.SwitchOn or PALETTE.SurfaceHigh
 		if animate == false then
-			track.BackgroundTransparency = value and 0.12 or 0.93
+			track.BackgroundColor3 = trackColor
+			track.BackgroundTransparency = value and 0 or 0.2
 			knob.Position = value and UDim2.new(1, -19, 0.5, 0) or UDim2.new(0, 3, 0.5, 0)
 			knob.BackgroundTransparency = value and 0 or 0.55
 			return
 		end
-		tween(track, 0.2, { BackgroundTransparency = value and 0.12 or 0.93 })
+		tween(track, 0.2, { BackgroundColor3 = trackColor, BackgroundTransparency = value and 0 or 0.2 })
 		tween(knob, 0.24, {
 			Position = value and UDim2.new(1, -19, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
 			BackgroundTransparency = value and 0 or 0.55,
@@ -714,70 +1069,104 @@ function Section:Slider(config)
 	local suffix = config.Suffix or ""
 	local value = math.clamp(config.Default or min, min, max)
 
+	-- one row that fits: name and its number share the caption line, the bar takes
+	-- the whole width underneath. No pill, no floating value box, no dead corners.
 	local frame = row(self, S.rowTall, self._order + 1)
 	self._order += 1
+	macSeparator(self, frame)
 
 	local title = label({
 		Text = tostring(name),
 		TextSize = TYPE.Label,
 		Color = PALETTE.TextSoft,
 		Font = FONT.UI,
-		Size = UDim2.new(1, -150, 0, 16),
-		Position = UDim2.fromOffset(S.pad, 9),
+		Size = UDim2.new(1, -96, 0, 15),
+		Position = UDim2.fromOffset(S.pad, 8),
+		AnchorPoint = Vector2.new(0, 0),
 		ZIndex = 4,
 	}, frame)
 	title.AnchorPoint = Vector2.new(0, 0)
 	title.TextTruncate = Enum.TextTruncate.AtEnd
 
-	-- the value sits in a pill of its own, so long numbers never touch the name
-	local valuePill = new("Frame", {
-		Name = "Value",
-		BackgroundColor3 = PALETTE.White,
-		BackgroundTransparency = 0.94,
-		BorderSizePixel = 0,
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -S.pad, 0, 7),
-		Size = UDim2.fromOffset(64, 20),
-		ZIndex = 4,
-	}, frame)
-	corner(valuePill, R.xs)
-
+	-- the number is right-aligned on the same baseline: tabular, quiet, no box
 	local display = label({
 		Text = "",
 		TextSize = TYPE.Value,
 		Color = PALETTE.Text,
 		Font = FONT.UIBold,
-		XAlign = Enum.TextXAlignment.Center,
-		Size = UDim2.fromScale(1, 1),
-		Position = UDim2.fromOffset(0, 0),
-		ZIndex = 5,
-	}, valuePill)
+		XAlign = Enum.TextXAlignment.Right,
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -S.pad, 0, 8),
+		Size = UDim2.new(0, 72, 0, 15),
+		ZIndex = 4,
+	}, frame)
 
-	-- a full-height bar instead of a thin rail with a knob: the filled part IS
-	-- the value, and the whole bar is the hit area
+	-- a wide, full-body bar: the fill IS the value and a white macOS knob rides
+	-- inside it, so the bar never ends up as a thin line with a dot on it
+	local barHeight = 24
+	local knobSize = S.knob
 	local trackBackground = new("Frame", {
 		Name = "SliderTrack",
-		BackgroundColor3 = PALETTE.White,
-		BackgroundTransparency = 0.92,
+		BackgroundColor3 = PALETTE.SliderTrack,
+		BackgroundTransparency = AURORA.ThemeName == "light" and 0 or 0.55,
 		BorderSizePixel = 0,
 		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, S.pad, 1, -11),
-		Size = UDim2.new(1, -S.pad * 2, 0, 12),
+		Position = UDim2.new(0, S.pad, 1, -10),
+		Size = UDim2.new(1, -S.pad * 2, 0, barHeight),
 		ZIndex = 4,
 	}, frame)
 	pill(trackBackground)
+	stroke(trackBackground, 0.9)
 
+	-- The fill runs from the bar's left end to the KNOB CENTRE, so the knob always
+	-- sits ON the end of the fill. It starts half a knob wide, which is exactly
+	-- where the knob is parked at 0.
 	local fill = new("Frame", {
 		Name = "Fill",
-		BackgroundColor3 = PALETTE.White,
-		BackgroundTransparency = 0.08,
+		BackgroundColor3 = PALETTE.SliderFill,
+		BackgroundTransparency = AURORA.ThemeName == "light" and 0 or 0.1,
 		BorderSizePixel = 0,
-		Size = UDim2.fromScale(0, 1),
+		Size = UDim2.new(0, knobSize / 2, 1, 0),
 		ZIndex = 5,
 	}, trackBackground)
 	pill(fill)
+	-- the fill gets its own rim so the bar reads as a material, not a flat strip
+	local fillRim = stroke(fill, 0.86, 1, PALETTE.White)
+	local fillGradient = new("UIGradient", {
+		Rotation = 90,
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.9),
+			NumberSequenceKeypoint.new(0.45, 0.1),
+			NumberSequenceKeypoint.new(1, 0.6),
+		}),
+	}, fillRim)
 
-	local api = { Type = "Slider", Name = name, Value = value, Min = min, Max = max, Section = self, Frame = frame }
+	local knob = new("Frame", {
+		Name = "Knob",
+		BackgroundColor3 = PALETTE.Knob,
+		BackgroundTransparency = 0,
+		BorderSizePixel = 0,
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.fromOffset(knobSize / 2, 0),
+		Size = UDim2.fromOffset(knobSize, knobSize),
+		ZIndex = 6,
+	}, trackBackground)
+	pill(knob)
+
+	-- the knob's own material: a soft sheen on the top half and a 1px inner shadow
+	local knobSheen = new("Frame", {
+		Name = "Sheen",
+		BackgroundColor3 = PALETTE.White,
+		BackgroundTransparency = 0.65,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 0.5, 0),
+		Position = UDim2.fromOffset(0, 0),
+		ZIndex = 7,
+	}, knob)
+	pill(knobSheen)
+	local knobRim = stroke(knob, 0.72, 1, PALETTE.Black)
+
+	local api = { Type = "Slider", Name = name, Value = value, Min = min, Max = max, Section = self, Frame = frame, Track = trackBackground, Knob = knob }
 	local formatting = "%." .. tostring(decimals) .. "f"
 
 	local function ratioOf(number)
@@ -785,15 +1174,39 @@ function Section:Slider(config)
 		return (number - min) / (max - min)
 	end
 
+	-- The knob centre travels over the usable span, half a knob in from each end,
+	-- measured in pixels so the round knob never pokes out of the rounded bar.
+	local currentRatio = ratioOf(value)
+
+	-- One number drives both parts: the knob centre in pixels, and the fill ends there.
+	local function knobTarget(ratio)
+		local width = (trackBackground.AbsoluteSize and trackBackground.AbsoluteSize.X) or 0
+		if width <= knobSize then
+			return UDim2.fromOffset(knobSize / 2, 0), knobSize / 2
+		end
+		local center = knobSize / 2 + ratio * (width - knobSize)
+		return UDim2.fromOffset(center, 0), center
+	end
+
 	local function paint(animate)
 		local ratio = ratioOf(value)
+		currentRatio = ratio
 		display.Text = string.format(formatting, value) .. suffix
+		local position, fillWidth = knobTarget(ratio)
+		local fillSize = UDim2.new(0, fillWidth, 1, 0)
 		if animate == false then
-			fill.Size = UDim2.fromScale(ratio, 1)
+			fill.Size = fillSize
+			knob.Position = position
 			return
 		end
-		tween(fill, 0.12, { Size = UDim2.fromScale(ratio, 1) })
+		tween(fill, 0.12, { Size = fillSize })
+		tween(knob, 0.12, { Position = position })
 	end
+
+	-- relayout on resize: the knob is positioned in pixels, so it has to be told
+	trackBackground:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		paint(false)
+	end)
 
 	local function commit(nextValue, silent)
 		nextValue = math.clamp(nextValue, min, max)
@@ -825,7 +1238,8 @@ function Section:Slider(config)
 		local absolute = trackBackground.AbsolutePosition.X
 		local width = trackBackground.AbsoluteSize.X
 		if width <= 0 then return end
-		local ratio = math.clamp((x - absolute) / width, 0, 1)
+		local span = math.max(width - knobSize, 1)
+		local ratio = math.clamp((x - absolute - knobSize / 2) / span, 0, 1)
 		commit(min + ratio * (max - min))
 	end
 
@@ -847,10 +1261,13 @@ function Section:Slider(config)
 		end
 	end)
 
+	local trackIdle = trackBackground.BackgroundTransparency
 	hoverBind(trackBackground, function()
-		tween(trackBackground, 0.14, { BackgroundTransparency = 0.88 })
+		tween(trackBackground, 0.14, { BackgroundTransparency = math.max(trackIdle - 0.1, 0) })
+		tween(knob, 0.14, { Size = UDim2.fromOffset(knobSize + 2, knobSize + 2) })
 	end, function()
-		tween(trackBackground, 0.16, { BackgroundTransparency = 0.92 })
+		tween(trackBackground, 0.16, { BackgroundTransparency = trackIdle })
+		tween(knob, 0.16, { Size = UDim2.fromOffset(knobSize, knobSize) })
 	end)
 
 	interactive(frame, {
@@ -944,6 +1361,287 @@ function Section:Paragraph(config)
 		body.Text = tostring(nextText)
 	end
 	return api
+end
+
+-- A row of colour swatches; the picked one gets a ring, like the Appearance pane.
+function Section:Swatches(config)
+	config = config or {}
+	local name = config.Name or "Colour"
+	local colors = config.Colors or {}
+	local selected = config.Default or 1
+	local size = config.Size or S.swatch
+
+	local frame = row(self, S.row + 6, self._order + 1)
+	self._order += 1
+
+	local title = label({
+		Text = tostring(name),
+		TextSize = TYPE.Label,
+		Color = PALETTE.TextSoft,
+		Font = FONT.UI,
+		Size = UDim2.new(0, 110, 1, 0),
+		Position = UDim2.fromOffset(S.pad, 0),
+		ZIndex = 4,
+	}, frame)
+	title.TextTruncate = Enum.TextTruncate.AtEnd
+
+	local strip = new("Frame", {
+		Name = "Swatches",
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -S.pad, 0.5, 0),
+		Size = UDim2.fromOffset(#colors * (size + 8), size + 8),
+		ZIndex = 4,
+	}, frame)
+
+	local api = { Type = "Swatches", Name = name, Value = selected, Section = self, Frame = frame, Swatches = {} }
+	local rings = {}
+
+	local function paint()
+		for index, ring in ipairs(rings) do
+			local active = (index == selected)
+			ring.Thickness = active and 1 or 0
+			ring.Transparency = active and 0.15 or 1
+			api.Swatches[index].Size = UDim2.fromOffset(active and size or (size - 4), active and size or (size - 4))
+		end
+		api.Value = selected
+	end
+
+	for index, color in ipairs(colors) do
+		local swatch = new("TextButton", {
+			Name = "Swatch" .. index,
+			BackgroundColor3 = color,
+			BackgroundTransparency = 0,
+			BorderSizePixel = 0,
+			Text = "",
+			AutoButtonColor = false,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0, (index - 1) * (size + 8) + size / 2 + 4, 0.5, 0),
+			Size = UDim2.fromOffset(size, size),
+			ZIndex = 4,
+		}, strip)
+		pill(swatch)
+		local ring = stroke(swatch, 0.15, 1, PALETTE.Text)
+		api.Swatches[index] = swatch
+		rings[index] = ring
+
+		swatch.MouseButton1Click:Connect(function()
+			selected = index
+			paint()
+			self:SetFlag(name, index)
+			if config.Callback then pcall(config.Callback, color, index) end
+		end)
+	end
+
+	function api:Set(index)
+		selected = math.clamp(index or 1, 1, math.max(#colors, 1))
+		paint()
+		self.Section:SetFlag(self.Name, selected)
+	end
+
+	function api:Get()
+		return selected
+	end
+
+	paint()
+	self:RegisterFlag(name, api)
+	self._window.Flags[name] = selected
+	return api
+end
+
+-- Appearance-pane style binary choice: two thumbnails, the active one gets a ring.
+function Section:Choices(config)
+	config = config or {}
+	local name = config.Name or "Style"
+	local options = config.Options or {}
+	local selected = config.Default or options[1] and options[1].Value or 1
+
+	local frame = row(self, S.row + 26, self._order + 1)
+	self._order += 1
+
+	if name ~= "" then
+		label({
+			Text = tostring(name),
+			TextSize = TYPE.Label,
+			Color = PALETTE.TextSoft,
+			Font = FONT.UI,
+			AnchorPoint = Vector2.new(0, 0),
+			Position = UDim2.fromOffset(S.pad, 6),
+			Size = UDim2.new(1, -S.pad * 2, 0, 15),
+			ZIndex = 4,
+		}, frame)
+	end
+
+	local api = { Type = "Choices", Name = name, Value = selected, Section = self, Frame = frame, Options = {} }
+	local cards = {}
+
+	local function paint()
+		for index, card in ipairs(cards) do
+			local active = (card.Value == selected)
+			card.Ring.Thickness = active and 2 or 1
+			card.Ring.Transparency = active and 0.1 or 0.86
+			card.Ring.Color = active and PALETTE.Text or PALETTE.Line
+			card.Label.TextColor3 = active and PALETTE.Text or PALETTE.TextDim
+		end
+		api.Value = selected
+	end
+
+	local count = math.max(#options, 1)
+	for index, option in ipairs(options) do
+		local card = new("TextButton", {
+			Name = "Choice" .. index,
+			BackgroundColor3 = option.Color or PALETTE.SurfaceAlt,
+			BackgroundTransparency = option.Color and 0 or 0.2,
+			BorderSizePixel = 0,
+			Text = "",
+			AutoButtonColor = false,
+			Position = UDim2.fromOffset(S.pad + (index - 1) * 74, 26),
+			Size = UDim2.fromOffset(66, 40),
+			ZIndex = 4,
+		}, frame)
+		corner(card, R.xs + 1)
+		local ring = stroke(card, 0.86, 1, PALETTE.Line)
+
+		local optionLabel = label({
+			Text = tostring(option.Label or option.Value or index),
+			TextSize = TYPE.Micro,
+			Color = PALETTE.TextDim,
+			Font = FONT.UI,
+			XAlign = Enum.TextXAlignment.Center,
+			AnchorPoint = Vector2.new(0, 0),
+			Position = UDim2.fromOffset(0, 44),
+			Size = UDim2.fromOffset(66, 12),
+			ZIndex = 4,
+		}, card)
+		optionLabel.Parent = frame
+
+		local entry = {
+			Value = option.Value or option.Label or index,
+			Card = card,
+			Ring = ring,
+			Label = optionLabel,
+		}
+		cards[index] = entry
+		table.insert(api.Options, entry)
+
+		card.MouseButton1Click:Connect(function()
+			selected = entry.Value
+			paint()
+			self:SetFlag(name, selected)
+			if config.Callback then pcall(config.Callback, selected) end
+		end)
+	end
+
+	function api:Set(nextValue)
+		selected = nextValue
+		paint()
+		self.Section:SetFlag(self.Name, selected)
+	end
+
+	function api:Get()
+		return selected
+	end
+
+	paint()
+	self:RegisterFlag(name, api)
+	self._window.Flags[name] = selected
+	return api
+end
+
+-- iOS 15 style disclosure row: the value on the right, then a chevron.
+function Section:Disclosure(config)
+	config = config or {}
+	local name = config.Name or "Row"
+	local frame = row(self, S.row + 2, self._order + 1)
+	self._order += 1
+	macSeparator(self, frame)
+
+	local title = label({
+		Text = tostring(name),
+		TextSize = TYPE.Label,
+		Color = PALETTE.TextSoft,
+		Font = FONT.UI,
+		Size = UDim2.new(1, -120, 1, 0),
+		Position = UDim2.fromOffset(S.pad, 0),
+		ZIndex = 4,
+	}, frame)
+	title.TextTruncate = Enum.TextTruncate.AtEnd
+
+	local valueLabel = label({
+		Text = tostring(config.Value or "Automatic"),
+		TextSize = TYPE.Note,
+		Color = PALETTE.TextMuted,
+		Font = FONT.UI,
+		XAlign = Enum.TextXAlignment.Right,
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -30, 0.5, 0),
+		Size = UDim2.new(0, 84, 1, 0),
+		ZIndex = 4,
+	}, frame)
+	valueLabel.TextTruncate = Enum.TextTruncate.AtEnd
+
+	local chevronIcon = icon({
+		Name = "chevron",
+		Size = 11,
+		Color = PALETTE.TextMuted,
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -S.pad, 0.5, 0),
+		ZIndex = 4,
+	}, frame)
+	chevronIcon.Rotation = -90
+
+	local button = new("TextButton", {
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Text = "",
+		AutoButtonColor = false,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 5,
+	}, frame)
+
+	interactive(frame, {
+		OnEnter = function() title.TextColor3 = PALETTE.Text end,
+		OnLeave = function() title.TextColor3 = PALETTE.TextSoft end,
+	})
+
+	button.MouseButton1Click:Connect(function()
+		if config.Callback then pcall(config.Callback, name) end
+	end)
+
+	local api = { Type = "Disclosure", Name = name, Value = config.Value, Section = self, Frame = frame }
+	function api:SetValue(nextValue)
+		api.Value = nextValue
+		valueLabel.Text = tostring(nextValue)
+	end
+	return api
+end
+
+-- A flat group label above a run of rows, as in System Settings.
+function Section:GroupLabel(config)
+	config = config or {}
+	local frame = new("Frame", {
+		Name = "GroupLabel",
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 0, 22),
+		LayoutOrder = self._order + 1,
+		ZIndex = 3,
+	}, self.Body)
+	self._order += 1
+
+	label({
+		Text = tostring(config.Text or config.Name or ""),
+		TextSize = TYPE.Note,
+		Color = PALETTE.TextMuted,
+		Font = FONT.UI,
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, S.pad, 0.5, 0),
+		Size = UDim2.new(1, -S.pad * 2, 1, 0),
+		ZIndex = 4,
+	}, frame)
+
+	return { Type = "GroupLabel", Frame = frame }
 end
 
 function Section:Divider()
@@ -1180,22 +1878,37 @@ end
 function Tab:Section(config)
 	config = config or {}
 	local name = config.Name or "Section"
-	-- tiles: a section is a card in a column, not a full-width stripe
-	local columns = config.Columns or self.Columns or 2
+	-- Two looks, one code path:
+	--   dark                                   -> a glass tile in a column
+	--   light / sidebar (System Settings)      -> a flat white group, full width
+	local flat = self._window.Nav == "sidebar"
+	local columns = config.Columns or (flat and 1 or self.Columns) or 2
 	local column = ((#self.Sections) % columns) + 1
 
-	local body = new("Frame", {
-		Name = "Section_" .. name,
-		BackgroundColor3 = PALETTE.Surface,
-		BackgroundTransparency = 0.42,
-		BorderSizePixel = 0,
-		Size = UDim2.new(0, 0, 0, 0),
-		AutomaticSize = Enum.AutomaticSize.XY,
-		Position = UDim2.fromOffset(0, 0),
-		ZIndex = 3,
-	}, self.Page)
-	corner(body, R.md)
-	stroke(body, 0.93)
+	local body
+	local flat = self._window.Nav == "sidebar"
+	if flat then
+		body = new("Frame", {
+			Name = "Section_" .. name,
+			BackgroundColor3 = PALETTE.Surface,
+			BackgroundTransparency = 0,
+			BorderSizePixel = 0,
+			ZIndex = 3,
+			Size = UDim2.fromOffset(0, 0),
+		}, self.Page)
+		corner(body, R.md)
+	else
+		body = glassPanel(self.Page, {
+			Name = "Section_" .. name,
+			Radius = R.md,
+			Color = PALETTE.Glass,
+			Transparency = 0.34,
+			Sheen = true,
+			ZIndex = 3,
+			Size = UDim2.fromOffset(0, 0),
+		})
+	end
+	body.AutomaticSize = Enum.AutomaticSize.Y
 
 	new("UIPadding", {
 		PaddingTop = UDim.new(0, 10),
@@ -1205,39 +1918,35 @@ function Tab:Section(config)
 		Parent = body,
 	})
 
+	-- caption and rows are stacked manually (UIListLayout on the tile would also
+	-- try to lay out any decorative child, which is how tiles grew a 300px hole)
+	local captionH = 0
 	if config.Name then
-		local header = new("Frame", {
-			BackgroundTransparency = 1,
-			BorderSizePixel = 0,
-			Size = UDim2.new(1, 0, 0, 24),
-			LayoutOrder = 0,
-			ZIndex = 3,
-		}, body)
-
-		label({
-			Text = string.upper(tostring(name)),
-			TextSize = TYPE.Section,
+		captionH = flat and 26 or 24
+		local caption = label({
+			Text = flat and tostring(name) or string.upper(tostring(name)),
+			TextSize = flat and TYPE.Note or TYPE.Section,
 			Color = PALETTE.TextDim,
-			Font = FONT.UIBold,
-			Size = UDim2.new(1, -2, 1, 0),
-			Position = UDim2.fromOffset(S.pad - 8, 0),
+			Font = flat and FONT.UI or FONT.UIBold,
+			AnchorPoint = Vector2.new(0, 0),
+			Position = UDim2.fromOffset(S.pad - 8, flat and 6 or 5),
+			Size = UDim2.new(1, -(S.pad - 8) * 2, 0, captionH - 6),
 			ZIndex = 4,
-		}, header)
+		}, body)
+		caption.TextYAlignment = Enum.TextYAlignment.Top
 	end
 
 	local inner = new("Frame", {
 		Name = "Body",
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(0, captionH),
 		Size = UDim2.new(1, 0, 0, 0),
 		AutomaticSize = Enum.AutomaticSize.Y,
-		LayoutOrder = 1,
 		ZIndex = 3,
 	}, body)
 	list(inner, { padding = 4 })
 	padding(inner, 0, 0, 0, 2)
-
-	list(body, { padding = 6 })
 
 	local section = setmetatable({
 		Name = name,
@@ -1342,48 +2051,141 @@ local function makeWindow(config)
 	end
 	task.defer(center)
 
-	-- art sits under everything
-	local art = AURORA:Art(root, { Transparency = config.ArtTransparency or 0.84 })
-	table.insert(window.ArtFields, art)
+	-- art sits under everything, and `Art = false` really means no plate
+	if config.Art ~= false then
+		local art = AURORA:Art(root, { Transparency = config.ArtTransparency or 0.84 })
+		table.insert(window.ArtFields, art)
+	end
 
-	-- ---------------- header ----------------
-	local header = new("Frame", {
-		Name = "Header",
-		BackgroundTransparency = 1,
+	-- ---------------- toolbar ----------------
+	-- One bar for every nav mode, the way macOS draws them: traffic lights on the
+	-- left, the window's name (and its typed subtitle) centred, utilities right.
+	-- In "sidebar" the sidebar owns the whole left column, so the toolbar is the
+	-- page's own bar: it starts after the sidebar, is painted like the page and
+	-- its traffic lights sit in the top-left corner of the WINDOW, over the sidebar.
+	local sideW = (nav == "sidebar") and S.side or 0
+	local toolbar = new("Frame", {
+		Name = "Toolbar",
+		BackgroundColor3 = PALETTE.Surface,
+		BackgroundTransparency = (nav == "sidebar") and 0 or 1,
 		BorderSizePixel = 0,
-		Size = UDim2.new(1, 0, 0, S.header),
+		Position = UDim2.fromOffset(sideW, 0),
+		Size = UDim2.new(1, -sideW, 0, S.bar),
 		ZIndex = 20,
 		Active = true,
 	}, root)
+	local header = toolbar -- the drag handle keeps its old name
 
-	-- the small wordmark lives in the toolbar; the big one sits in the title strip
-	local brandLabel = label({
-		Text = string.upper(title),
-		TextSize = 11,
-		Color = PALETTE.TextMuted,
-		Font = FONT.TitleSoft,
-		Size = UDim2.new(0, 0, 1, 0),
+	new("Frame", {
+		Name = "ToolbarLine",
+		BackgroundColor3 = PALETTE.Hairline,
+		BackgroundTransparency = (nav == "sidebar") and 0.88 or 0.94,
+		BorderSizePixel = 0,
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 0, 1, 0),
+		Size = UDim2.new(1, 0, 0, 1),
+		ZIndex = 20,
+	}, toolbar)
+
+	-- ---- traffic lights: real actions, in the only order macOS has ever used
+	local lights = new("Frame", {
+		Name = "Lights",
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		-- absolute, because the sidebar owns the column under them
+		AnchorPoint = Vector2.new(0, 0),
+		Position = UDim2.fromOffset(16, math.floor((S.bar - 12) / 2)),
+		Size = UDim2.fromOffset(0, 12),
 		AutomaticSize = Enum.AutomaticSize.X,
-		Position = UDim2.fromOffset(18, 0),
-		ZIndex = 21,
-	}, header)
-	brandLabel.AnchorPoint = Vector2.new(0, 0.5)
-	brandLabel.Position = UDim2.new(0, 0, 0.5, 0)
+		ZIndex = 30,
+	}, root)
+	list(lights, { direction = Enum.FillDirection.Horizontal, padding = 8, vAlign = Enum.VerticalAlignment.Center })
 
-	local function toolbarDot()
-		local dot = new("Frame", {
-			BackgroundColor3 = PALETTE.Line,
-			BackgroundTransparency = 0.7,
+	local function trafficLight(name, color, hint, callback)
+		local button = new("TextButton", {
+			Name = name,
+			BackgroundColor3 = color,
+			BackgroundTransparency = 0,
 			BorderSizePixel = 0,
-			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.new(0, brandLabel.AbsoluteSize.X + 28, 0.5, 0),
-			Size = UDim2.fromOffset(3, 3),
-			ZIndex = 21,
-		}, header)
-		pill(dot)
-	end
-	task.defer(toolbarDot)
+			Text = "",
+			AutoButtonColor = false,
+			Size = UDim2.fromOffset(12, 12),
+			ZIndex = 22,
+		}, lights)
+		pill(button)
+		local ring = stroke(button, 0.84, 1, PALETTE.Black)
 
+		hoverBind(button, function()
+			tween(button, 0.12, { BackgroundTransparency = 0 })
+			ring.Transparency = 0.55
+		end, function()
+			tween(button, 0.16, { BackgroundTransparency = 0 })
+			ring.Transparency = 0.84
+		end)
+
+		if hint then button.MouseButton1Click:Connect(callback) end
+		return button
+	end
+
+	local closeLight = trafficLight("Close", LIGHTS.close, "Close", function() window:Destroy() end)
+	local minimiseLight = trafficLight("Minimise", LIGHTS.minimise, "Minimise", function() window:Minimise() end)
+	local zoomLight = trafficLight("Zoom", LIGHTS.zoom, "Zoom", function() window:Zoom() end)
+	window.Lights = { Close = closeLight, Minimise = minimiseLight, Zoom = zoomLight }
+
+	-- ---- the title block: window name plus the typed subtitle, centred
+	local titleBlock = new("Frame", {
+		Name = "TitleBlock",
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		AnchorPoint = Vector2.new(0.5, 0, 0),
+		Position = UDim2.new(0.5, 0, 0, 7),
+		Size = UDim2.fromOffset(300, 34),
+		Visible = (nav ~= "sidebar"),
+		ZIndex = 21,
+	}, toolbar)
+
+	local titleLabel = label({
+		Text = title,
+		TextSize = 12.5,
+		Color = PALETTE.Text,
+		Font = FONT.TitleSoft,
+		XAlign = Enum.TextXAlignment.Center,
+		AnchorPoint = Vector2.new(0, 0),
+		Size = UDim2.new(1, 0, 0, 15),
+		Position = UDim2.fromOffset(0, 0),
+		ZIndex = 22,
+	}, titleBlock)
+
+	local subtitleLabel = label({
+		Text = "",
+		TextSize = 10.5,
+		Color = PALETTE.TextMuted,
+		Font = FONT.UI,
+		XAlign = Enum.TextXAlignment.Center,
+		AnchorPoint = Vector2.new(0, 0),
+		Size = UDim2.new(1, 0, 0, 13),
+		Position = UDim2.fromOffset(0, 15),
+		ZIndex = 22,
+	}, titleBlock)
+	subtitleLabel.Text = subtitle
+
+	local typing = nil
+	local function typeSubtitle(text)
+		if typing then task.cancel(typing) end
+		subtitleLabel.Text = ""
+		local index = 0
+		typing = task.spawn(function()
+			while index < #text do
+				index += 1
+				subtitleLabel.Text = string.sub(text, 1, index)
+				task.wait(0.02)
+				if not subtitleLabel.Parent then return end
+			end
+		end)
+	end
+	window.TypeSubtitle = typeSubtitle
+
+	-- ---- utilities on the right
 	local headerButtons = new("Frame", {
 		Name = "Buttons",
 		BackgroundTransparency = 1,
@@ -1393,8 +2195,8 @@ local function makeWindow(config)
 		Size = UDim2.fromOffset(0, 26),
 		AutomaticSize = Enum.AutomaticSize.X,
 		ZIndex = 21,
-	}, header)
-	list(headerButtons, { direction = Enum.FillDirection.Horizontal, padding = 6, vAlign = Enum.VerticalAlignment.Center })
+	}, toolbar)
+	list(headerButtons, { direction = Enum.FillDirection.Horizontal, padding = 4, vAlign = Enum.VerticalAlignment.Center })
 
 	local function headerButton(iconName, hint, order, callback)
 		local button = new("TextButton", {
@@ -1404,11 +2206,11 @@ local function makeWindow(config)
 			BorderSizePixel = 0,
 			Text = "",
 			AutoButtonColor = false,
-			Size = UDim2.fromOffset(24, 24),
+			Size = UDim2.fromOffset(26, 26),
 			LayoutOrder = order,
 			ZIndex = 22,
 		}, headerButtons)
-		corner(button, R.xs)
+		corner(button, R.sm)
 
 		local image = icon({ Name = iconName, Size = 13, Color = PALETTE.TextMuted, ZIndex = 23 }, button)
 
@@ -1425,87 +2227,65 @@ local function makeWindow(config)
 	end
 
 	-- ---------------- content ----------------
-	-- "top": a title strip that carries the window name, its subtitle and the
-	-- tabs, so the toolbar above stays quiet
+	-- "top":     macOS toolbar, then a nav strip holding a segmented control
+	-- "sidebar": macOS toolbar, then the System Settings sidebar + page
+	-- "dossier": legacy edge tabs, still supported
 	local titleStrip = nil
 	local topBar = nil
 	local topItems = nil
-	local contentOffset = S.header
+	local segmentHighlight = nil
+	local segments = nil
+	local contentOffset = S.bar
 
 	if nav == "top" then
 		titleStrip = new("Frame", {
-			Name = "TitleStrip",
+			Name = "Nav",
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
-			Position = UDim2.fromOffset(0, S.header),
-			Size = UDim2.new(1, 0, 0, S.title),
+			Position = UDim2.fromOffset(0, S.bar),
+			Size = UDim2.new(1, 0, 0, S.nav),
 			ZIndex = 19,
 		}, root)
 
-		label({
-			Text = title,
-			TextSize = TYPE.Title,
-			Color = PALETTE.Text,
-			Font = FONT.Title,
-			Size = UDim2.new(1, -200, 0, 20),
-			Position = UDim2.fromOffset(18, 12),
+		-- the trough: an inset pill the segments sit in, exactly like NSSegmentedControl
+		topBar = glassPanel(titleStrip, {
+			Name = "Segments",
+			Radius = R.sm + 3,
+			Color = PALETTE.Control,
+			Transparency = 0.3,
+			SheenTransparency = 0.96,
+			SheenHeight = 1,
 			ZIndex = 20,
-		}, titleStrip)
+			Size = UDim2.fromOffset(0, S.seg + 6),
+			Position = UDim2.fromScale(0, 0),
+		})
+		topBar.AnchorPoint = Vector2.new(0.5, 0.5)
+		topBar.Position = UDim2.new(0.5, 0, 0.5, 0)
+		topBar.AutomaticSize = Enum.AutomaticSize.X
+		padding(topBar, 3, 3, 3, 3)
+		window.Segments = topBar
 
-		local subtitleLabel = label({
-			Text = "",
-			TextSize = TYPE.Note,
-			Color = PALETTE.TextMuted,
-			Font = FONT.UI,
-			Size = UDim2.new(1, -200, 0, 14),
-			Position = UDim2.fromOffset(19, 32),
-			ZIndex = 20,
-		}, titleStrip)
-
-		local typing = nil
-		local function typeSubtitle(text)
-			if typing then task.cancel(typing) end
-			subtitleLabel.Text = ""
-			local index = 0
-			typing = task.spawn(function()
-				while index < #text do
-					index += 1
-					subtitleLabel.Text = string.sub(text, 1, index)
-					task.wait(0.02)
-					if not subtitleLabel.Parent then return end
-				end
-			end)
-		end
-		window.TypeSubtitle = typeSubtitle
-		subtitleLabel.Text = subtitle
-
-		topBar = new("Frame", {
-			Name = "TopBar",
-			BackgroundTransparency = 1,
-			BorderSizePixel = 0,
-			AnchorPoint = Vector2.new(0, 1),
-			Position = UDim2.new(0, 0, 1, 0),
-			Size = UDim2.new(1, 0, 0, S.tabs),
-			ZIndex = 19,
-		}, titleStrip)
-
-		new("Frame", {
-			Name = "TopBarLine",
-			BackgroundColor3 = PALETTE.Line,
-			BackgroundTransparency = 0.93,
-			BorderSizePixel = 0,
-			AnchorPoint = Vector2.new(0, 1),
-			Position = UDim2.new(0, 0, 1, 0),
-			Size = UDim2.new(1, 0, 0, 1),
-			ZIndex = 19,
-		}, topBar)
+		-- the raised pill that follows the selection
+		segmentHighlight = glassPanel(topBar, {
+			Name = "Selection",
+			Radius = R.sm,
+			Color = PALETTE.White,
+			Transparency = 0.86,
+			SheenTransparency = 0.94,
+			SheenHeight = 0.7,
+			ZIndex = 21,
+			Position = UDim2.fromOffset(3, 3),
+			Size = UDim2.fromOffset(0, S.seg),
+		})
+		window.SegmentHighlight = segmentHighlight
 
 		topItems = new("Frame", {
 			Name = "Items",
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
-			Position = UDim2.fromOffset(14, 0),
-			Size = UDim2.new(1, -28, 1, 0),
+			-- autosized, so the trough measures the segments instead of the window
+			Size = UDim2.fromOffset(0, S.seg),
+			AutomaticSize = Enum.AutomaticSize.X,
 			ZIndex = 20,
 		}, topBar)
 		list(topItems, {
@@ -1514,7 +2294,7 @@ local function makeWindow(config)
 			vAlign = Enum.VerticalAlignment.Center,
 		})
 
-		contentOffset = S.header + S.title
+		contentOffset = S.bar + S.nav
 	end
 	window.TitleStrip = titleStrip
 	window.TopBar = topBar
@@ -1523,38 +2303,128 @@ local function makeWindow(config)
 		Name = "Content",
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		Position = UDim2.fromOffset(0, contentOffset),
-		Size = UDim2.new(1, 0, 1, -contentOffset),
+		-- sidebar: the list starts under the traffic light, the page under its own bar
+		Position = UDim2.fromOffset(0, (nav == "sidebar") and 0 or contentOffset),
+		Size = (nav == "sidebar") and UDim2.fromScale(1, 1) or UDim2.new(1, 0, 1, -contentOffset),
 		ZIndex = 10,
 	}, root)
 	window.Content = content
 
 	local sidebar = nil
 	if nav == "sidebar" then
+		-- System Settings: the source list is a full-height column under the
+		-- traffic light, and the toolbar only spans the page on its right.
 		sidebar = new("ScrollingFrame", {
 			Name = "Tabs",
-			BackgroundTransparency = 1,
+			BackgroundColor3 = PALETTE.Sidebar,
+			BackgroundTransparency = 0,
 			BorderSizePixel = 0,
-			Size = UDim2.new(0, 176, 1, 0),
+			Position = UDim2.fromOffset(0, 0),
+			Size = UDim2.new(0, S.side or 220, 1, 0),
 			CanvasSize = UDim2.fromOffset(0, 0),
 			AutomaticCanvasSize = Enum.AutomaticSize.Y,
 			ScrollBarThickness = 0,
 			ZIndex = 11,
 		}, content)
-		padding(sidebar, 10, 6, 10, 10)
-		list(sidebar, { padding = 4 })
+		padding(sidebar, 10, 10, S.bar - 4, 12)
+		list(sidebar, { padding = 3 })
+		-- the hairline between the source list and the page. It is NOT a child of
+		-- the scrolling list: a UIListLayout would lay it out as a full-height row
+		-- and push every tab to the bottom of the sidebar.
+		new("Frame", {
+			Name = "SidebarLine",
+			BackgroundColor3 = PALETTE.Hairline,
+			BackgroundTransparency = 0.94,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(S.side - 1, 0),
+			Size = UDim2.new(0, 1, 1, 0),
+			ZIndex = 12,
+		}, content)
 	end
 	window.Sidebar = sidebar
+
+	-- "top": the nav strip is the segmented control. "sidebar": the ‹ › arrows and
+	-- the page name live in the toolbar itself, so no band is drawn twice.
+	local pageHeaderH = 0
+	if nav == "sidebar" then
+		local pageNav = new("Frame", {
+			Name = "PageNav",
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.new(0, 18, 0.5, 0),
+			Size = UDim2.fromOffset(0, 24),
+			AutomaticSize = Enum.AutomaticSize.X,
+			ZIndex = 21,
+		}, toolbar)
+		list(pageNav, { direction = Enum.FillDirection.Horizontal, padding = 10, vAlign = Enum.VerticalAlignment.Center })
+
+		local back = new("TextButton", {
+			Name = "Back",
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Text = "",
+			AutoButtonColor = false,
+			Size = UDim2.fromOffset(20, 24),
+			LayoutOrder = 1,
+			ZIndex = 22,
+		}, pageNav)
+		icon({ Name = "chevronLeft", Size = 13, Color = PALETTE.TextDim, ZIndex = 23 }, back)
+		back.MouseButton1Click:Connect(function() window:CycleTab(-1) end)
+
+		local forward = new("TextButton", {
+			Name = "Forward",
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Text = "",
+			AutoButtonColor = false,
+			Size = UDim2.fromOffset(20, 24),
+			LayoutOrder = 2,
+			ZIndex = 22,
+		}, pageNav)
+		icon({ Name = "chevron", Size = 13, Color = PALETTE.TextMuted, ZIndex = 23 }, forward)
+		forward.MouseButton1Click:Connect(function() window:CycleTab(1) end)
+
+		local pageTitle = label({
+			Text = title,
+			TextSize = 15,
+			Color = PALETTE.Text,
+			Font = FONT.Title,
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.fromOffset(0, 0),
+			Size = UDim2.new(0, 0, 0, 24),
+			AutomaticSize = Enum.AutomaticSize.X,
+			LayoutOrder = 3,
+			ZIndex = 22,
+		}, pageNav)
+		pageTitle.LayoutOrder = 3
+		window.PageTitle = pageTitle
+		window.PageNav = pageNav
+		contentOffset = S.bar
+	end
 
 	local pages = new("Frame", {
 		Name = "Pages",
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		Position = (nav == "sidebar") and UDim2.fromOffset(176, 0) or UDim2.fromOffset(0, 0),
-		Size = (nav == "sidebar") and UDim2.new(1, -176, 1, 0) or UDim2.fromScale(1, 1),
+		Position = (nav == "sidebar") and UDim2.fromOffset(sideW, S.bar) or UDim2.fromOffset(0, 0),
+		Size = (nav == "sidebar") and UDim2.new(1, -sideW, 1, -S.bar) or UDim2.fromScale(1, 1),
 		ZIndex = 11,
 	}, content)
 	window.Pages = pages
+
+	-- the page pane is one flat surface behind the scrolling rows
+	if nav == "sidebar" then
+		new("Frame", {
+			Name = "PageSurface",
+			BackgroundColor3 = PALETTE.Window,
+			BackgroundTransparency = 0,
+			BorderSizePixel = 0,
+			Position = UDim2.fromOffset(sideW, S.bar),
+			Size = UDim2.new(1, -sideW, 1, -S.bar),
+			ZIndex = 10,
+		}, content)
+	end
 
 	local edge = nil
 	if nav == "dossier" then
@@ -1563,8 +2433,8 @@ local function makeWindow(config)
 			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
 			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.new(1, 0, 0, S.header + 18),
-			Size = UDim2.new(0, S.edge, 1, -(S.header + 38)),
+			Position = UDim2.new(1, 0, 0, S.bar + 18),
+			Size = UDim2.new(0, S.edge, 1, -(S.bar + 38)),
 			ClipsDescendants = false,
 			ZIndex = 40,
 		}, root)
@@ -1614,19 +2484,64 @@ local function makeWindow(config)
 		center()
 	end
 
-	headerButton("minus", "Minimise", 1, function()
-		window.Minimized = not window.Minimized
-		local target = window.Minimized and 0 or height
-		tween(root, 0.3, { Size = UDim2.fromOffset(width, target) })
+	-- ONE palette entry point. The old toolbar had a search button and a gear
+	-- button doing the same thing, plus a second minimise/close pair inside it,
+	-- which read as four window buttons. Utilities are: palette, minimise, close.
+	headerButton("search", "Palette", 1, function()
+		window:TogglePalette()
 	end)
 
-	headerButton("close", "Close", 2, function()
+	-- green light: zoom between the configured size and a roomy one, centred
+	local zoomed = false
+	function window:Zoom()
+		zoomed = not zoomed
+		local viewport = (workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize) or Vector2.new(1280, 720)
+		local targetW, targetH
+		if zoomed then
+			targetW = math.floor(math.min(viewport.X * 0.86, 1360))
+			targetH = math.floor(math.min(viewport.Y * 0.84, 820))
+		else
+			targetW, targetH = width, height
+		end
+		tween(root, 0.26, { Size = UDim2.fromOffset(targetW, targetH) })
+		task.delay(0.27, center)
+		return zoomed
+	end
+
+	-- yellow light: fold to the title bar. The last height is remembered so the
+	-- window comes back exactly as it was.
+	local openHeight = height
+	local barOnly = S.bar
+	function window:Minimise()
+		self.Minimized = not self.Minimized
+		if self.Minimized then
+			local current = root.Size.Y.Offset
+			if current > barOnly then openHeight = current end
+			root.ClipsDescendants = true
+			tween(root, 0.26, { Size = UDim2.fromOffset(root.Size.X.Offset, barOnly) })
+			content.Visible = false
+			if titleStrip then titleStrip.Visible = false end
+		else
+			tween(root, 0.26, { Size = UDim2.fromOffset(root.Size.X.Offset, openHeight) })
+			content.Visible = true
+			if titleStrip then titleStrip.Visible = true end
+			task.delay(0.12, function()
+				content.Visible = true
+				if titleStrip then titleStrip.Visible = true end
+			end)
+		end
+		return self.Minimized
+	end
+
+	headerButton("minus", "Minimise", 2, function()
+		window:Minimise()
+	end)
+
+	headerButton("close", "Close", 3, function()
 		window:Destroy()
 	end)
 
-	headerButton("gear", "Palette", 0, function()
-		window:TogglePalette()
-	end)
+	window.Utilities = { Palette = "search", Minimise = "minus", Close = "close" }
 
 	-- ---------------- tabs ----------------
 	function window:Tab(config)
@@ -1651,6 +2566,9 @@ local function makeWindow(config)
 		local tab = setmetatable({
 			Name = name,
 			Icon = config.Icon,
+			Tint = config.Tint,        -- SF Symbol tile colour in the light theme
+			Short = config.Short or config.Name,
+			Trailing = config.Trailing or false, -- shows a chevron like a settings row
 			Page = page,
 			Sections = {},
 			Columns = config.Columns or 2,
@@ -1665,79 +2583,67 @@ local function makeWindow(config)
 		-- the tab affordance: label row on top, card on the edge, row in the sidebar
 		local card
 		if nav == "top" then
-			card = new("Frame", {
+			-- a segment of the segmented control: label only, the highlight pill
+			-- behind it is shared by every segment and slides on selection
+			card = new("TextButton", {
 				Name = "Tab_" .. name,
 				BackgroundColor3 = PALETTE.White,
 				BackgroundTransparency = 1,
 				BorderSizePixel = 0,
-				Size = UDim2.fromOffset(0, S.tabs - 8),
+				Text = "",
+				AutoButtonColor = false,
+				Size = UDim2.fromOffset(0, S.seg),
 				AutomaticSize = Enum.AutomaticSize.X,
 				LayoutOrder = #self.Tabs + 1,
-				ZIndex = 20,
+				ZIndex = 22,
 			}, topItems or topBar)
 			corner(card, R.sm)
 			padding(card, 12, 12, 0, 0)
 
 			local hasIcon = config.Icon ~= nil and config.Icon ~= false
 			local tabIcon = nil
+			local labelLeft = 12
 			if hasIcon then
 				tabIcon = icon({
 					Name = config.Icon,
-					Size = 13,
-					Position = UDim2.new(0, 11, 0.5, -2),
+					Size = 12,
+					Position = UDim2.new(0, 12, 0.5, 0),
 					AnchorPoint = Vector2.new(0, 0.5),
-					ZIndex = 21,
+					Color = PALETTE.TextMuted,
+					ZIndex = 23,
 				}, card)
+				labelLeft = 30
 			end
 
 			local tabLabel = label({
 				Text = tostring(name),
 				TextSize = TYPE.Tab,
-				Color = PALETTE.TextMuted,
-				Font = FONT.TitleSoft,
-				Size = UDim2.new(0, 0, 1, -6),
+				Color = PALETTE.TextDim,
+				Font = FONT.UIBold,
+				Size = UDim2.new(0, 0, 1, 0),
 				AutomaticSize = Enum.AutomaticSize.X,
-				Position = UDim2.fromOffset(hasIcon and 30 or 10, -1),
-				ZIndex = 21,
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.new(0, labelLeft, 0.5, 0),
+				ZIndex = 23,
 			}, card)
 
-			-- underline that grows under the active label
-			local underline = new("Frame", {
-				Name = "Underline",
-				BackgroundColor3 = PALETTE.White,
-				BackgroundTransparency = 1,
-				BorderSizePixel = 0,
-				AnchorPoint = Vector2.new(0, 1),
-				Position = UDim2.new(0, hasIcon and 30 or 10, 1, -2),
-				Size = UDim2.new(0, 0, 0, 2),
-				ZIndex = 22,
-			}, card)
-			pill(underline)
-
-			local button = new("TextButton", {
-				BackgroundTransparency = 1,
-				BorderSizePixel = 0,
-				Text = "",
-				AutoButtonColor = false,
-				Size = UDim2.fromScale(1, 1),
-				ZIndex = 15,
-			}, card)
-			button.MouseButton1Click:Connect(function() window:SelectTab(tab) end)
+			card.MouseButton1Click:Connect(function() window:SelectTab(tab) end)
 
 			hoverBind(card, function()
 				if window.Selected ~= tab then
 					tabLabel.TextColor3 = PALETTE.TextSoft
+					if tabIcon then tabIcon.ImageColor3 = PALETTE.TextSoft end
 				end
 			end, function()
 				if window.Selected ~= tab then
-					tabLabel.TextColor3 = PALETTE.TextMuted
+					tabLabel.TextColor3 = PALETTE.TextDim
+					if tabIcon then tabIcon.ImageColor3 = PALETTE.TextMuted end
 				end
 			end)
 
 			tab.Card = card
 			tab.Label = tabLabel
 			tab.TabIcon = tabIcon
-			tab.Underline = underline
 		elseif nav == "dossier" then
 			local wrap = new("Frame", {
 				Name = "Wrap_" .. name,
@@ -1826,29 +2732,66 @@ local function makeWindow(config)
 				BackgroundColor3 = PALETTE.White,
 				BackgroundTransparency = 1,
 				BorderSizePixel = 0,
-				Size = UDim2.new(1, 0, 0, 32),
+				Size = UDim2.new(1, 0, 0, 30),
 				LayoutOrder = #self.Tabs + 1,
 				ZIndex = 12,
 			}, sidebar)
 			corner(card, R.sm)
 
-			local tabIcon = icon({ Name = config.Icon or "square", Size = 15, Position = UDim2.new(0, 10, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), ZIndex = 13 }, card)
+			-- the tinted rounded tile that holds the symbol, as in a settings sidebar
+			local tint = config.Tint or PALETTE.TextDim
+			local onAxis = (AURORA.ThemeName == "light")
+			local tileSize = 20
+			local tile = new("Frame", {
+				Name = "IconTile",
+				BackgroundColor3 = tint,
+				BackgroundTransparency = 0,
+				BorderSizePixel = 0,
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.new(0, 6, 0.5, 0),
+				Size = UDim2.fromOffset(tileSize, tileSize),
+				ZIndex = 13,
+			}, card)
+			corner(tile, R.xs + 1)
+			icon({ Name = config.Icon or "square", Size = 12, Color = onAxis and PALETTE.Surface or PALETTE.Surface, ZIndex = 14 }, tile)
+
+			local trailingWidth = config.Trailing and 18 or 0
 			local tabLabel = label({
-				Text = tostring(name),
+				Text = tostring(config.Short or name),
 				TextSize = 12.5,
-				Color = PALETTE.TextDim,
-				Size = UDim2.new(1, -42, 1, 0),
+				Color = PALETTE.TextSoft,
+				Font = FONT.UI,
+				AnchorPoint = Vector2.new(0, 0),
+				Size = UDim2.new(1, -(40 + trailingWidth), 1, 0),
 				Position = UDim2.fromOffset(32, 0),
 				ZIndex = 13,
 			}, card)
+			tabLabel.TextTruncate = Enum.TextTruncate.AtEnd
 
-			hoverBind(card, function()
-				tween(card, 0.14, { BackgroundTransparency = 0.95 })
-				tabLabel.TextColor3 = PALETTE.TextSoft
-			end, function()
-				tween(card, 0.16, { BackgroundTransparency = tab.Selected and 0.92 or 1 })
-				tabLabel.TextColor3 = tab.Selected and PALETTE.Text or PALETTE.TextDim
-			end)
+			local chevronIcon = nil
+			if config.Trailing then
+				chevronIcon = icon({
+					Name = "chevron",
+					Size = 10,
+					Color = PALETTE.TextMuted,
+					AnchorPoint = Vector2.new(1, 0.5),
+					Position = UDim2.new(1, -8, 0.5, 0),
+					ZIndex = 13,
+				}, card)
+				chevronIcon.Rotation = -90
+			end
+
+			-- the selection pill sits behind the row, so the label stays crisp
+			local selection = new("Frame", {
+				Name = "Selection",
+				BackgroundColor3 = PALETTE.Control,
+				BackgroundTransparency = 1,
+				BorderSizePixel = 0,
+				Size = UDim2.fromScale(1, 1),
+				ZIndex = 1,
+			}, card)
+			corner(selection, R.sm)
+			card.ZIndex = 12
 
 			local button = new("TextButton", {
 				BackgroundTransparency = 1,
@@ -1856,13 +2799,28 @@ local function makeWindow(config)
 				Text = "",
 				AutoButtonColor = false,
 				Size = UDim2.fromScale(1, 1),
-				ZIndex = 14,
+				ZIndex = 15,
 			}, card)
 			button.MouseButton1Click:Connect(function() window:SelectTab(tab) end)
 
+			hoverBind(card, function()
+				if window.Selected ~= tab then
+					tween(selection, 0.12, { BackgroundTransparency = 0.6 })
+					tabLabel.TextColor3 = PALETTE.TextSoft
+				end
+			end, function()
+				if window.Selected ~= tab then
+					tween(selection, 0.14, { BackgroundTransparency = 1 })
+					tabLabel.TextColor3 = PALETTE.TextDim
+				end
+			end)
+
 			tab.Card = card
 			tab.Label = tabLabel
-			tab.TabIcon = tabIcon
+			tab.TabIcon = tile
+			tab.IconTile = tile
+			tab.Selection = selection
+			tab.Chevron = chevronIcon
 		end
 
 		table.insert(self.Tabs, tab)
@@ -1870,6 +2828,30 @@ local function makeWindow(config)
 			window:SelectTab(tab, true)
 		end
 		return tab
+	end
+
+	-- The segmented control has one highlight for every segment: it is measured
+	-- from the selected card, so adding, renaming or destroying tabs is safe.
+	local function slideSegment(target, instant)
+		if not segmentHighlight or not topBar then return end
+		local function place()
+			if not target or not target.Card or not target.Card.Parent then return end
+			local card = target.Card
+			local offsetX = card.AbsolutePosition.X - topBar.AbsolutePosition.X
+			local width = card.AbsoluteSize.X
+			if width <= 1 then return end
+			local goalSize = UDim2.fromOffset(math.floor(width + 0.5), S.seg)
+			local goalPosition = UDim2.fromOffset(math.floor(offsetX + 0.5), 3)
+			if instant then
+				segmentHighlight.Size = goalSize
+				segmentHighlight.Position = goalPosition
+				segmentHighlight.BackgroundTransparency = 0.86
+			else
+				tween(segmentHighlight, 0.22, { Size = goalSize, Position = goalPosition, BackgroundTransparency = 0.86 })
+			end
+		end
+		place()
+		task.defer(place) -- AutoButtonSize resolves a frame later
 	end
 
 	function window:SelectTab(tab, instant)
@@ -1883,34 +2865,32 @@ local function makeWindow(config)
 
 			if entry.Card then
 				if self.Nav == "top" then
-					if entry.Underline then
-						if instant then
-							entry.Underline.Size = active and UDim2.new(1, -30, 0, 2) or UDim2.new(0, 0, 0, 2)
-							entry.Underline.BackgroundTransparency = active and 0.05 or 1
-						else
-							tween(entry.Underline, 0.22, {
-								Size = active and UDim2.new(1, -30, 0, 2) or UDim2.new(0, 0, 0, 2),
-								BackgroundTransparency = active and 0.05 or 1,
-							})
-						end
-					end
+					-- idle
 				elseif self.Nav == "dossier" then
 					tween(entry.Card, 0.24, { BackgroundTransparency = active and 0.42 or 0.8 })
 					if entry.Slide then entry.Slide(false, instant and 0 or 0.24) end
 				else
-					tween(entry.Card, 0.2, { BackgroundTransparency = active and 0.92 or 1 })
+					if entry.Selection then
+						tween(entry.Selection, 0.2, { BackgroundTransparency = active and 0.12 or 1 })
+					else
+						tween(entry.Card, 0.2, { BackgroundTransparency = active and 0.92 or 1 })
+					end
 				end
 			end
 			if entry.Label then
-				local idleColor = (self.Nav == "top") and PALETTE.TextMuted or PALETTE.TextDim
-				tween(entry.Label, 0.2, { TextColor3 = active and PALETTE.Text or idleColor })
+				-- a selected segment is near-black on white, an idle one is quiet grey
+				tween(entry.Label, 0.2, { TextColor3 = active and PALETTE.Text or PALETTE.TextDim })
 			end
-			if entry.TabIcon then
-				tween(entry.TabIcon, 0.2, { ImageColor3 = active and PALETTE.Text or PALETTE.TextMuted })
+			if entry.IconTile and entry.Tint and AURORA.ThemeName == "light" then
+				-- the tile keeps its tint; only the selection pill changes
+				entry.IconTile.BackgroundColor3 = entry.Tint
 			end
 		end
 
 		self.Selected = tab
+		if segmentHighlight then slideSegment(tab, instant) end
+		if window.PageTitle and tab then window.PageTitle.Text = tostring(tab.Name) end
+		if typeSubtitle and self.Nav == "sidebar" then typeSubtitle(string.lower(tostring(tab.Name))) end
 		if tab and typeSubtitle then
 			typeSubtitle(subtitle .. (subtitle ~= "" and " // " or "") .. string.lower(tab.Name))
 		end
@@ -1918,6 +2898,19 @@ local function makeWindow(config)
 		-- close transient popups (dropdowns) when leaving a page
 		for _, close in ipairs(self._closeTransients) do pcall(close) end
 		return previous
+	end
+
+	-- ‹ › step through the tabs in the sidebar variants, like a settings pane
+	function window:CycleTab(step)
+		local count = #self.Tabs
+		if count == 0 then return nil end
+		local index = 1
+		for i, entry in ipairs(self.Tabs) do
+			if entry == self.Selected then index = i end
+		end
+		index = ((index - 1 + (step or 1)) % count) + 1
+		self:SelectTab(self.Tabs[index])
+		return self.Tabs[index]
 	end
 
 	function window:SetSubtitle(text)
